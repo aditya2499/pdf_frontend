@@ -1,0 +1,61 @@
+.pdf-viewer {
+  height: 100%;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.pdf-object {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background-color: white;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.pdf-object:focus {
+  outline: none;
+}
+
+/* Ensure PDF content fits within viewport */
+object[type="application/pdf"] {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+}
+
+/* Remove horizontal scrollbar */
+object[type="application/pdf"]::-webkit-scrollbar {
+  width: 8px;
+  height: 0; /* Remove horizontal scrollbar */
+}
+
+object[type="application/pdf"]::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+object[type="application/pdf"]::-webkit-scrollbar-thumb {
+  background: #888;
+  border-radius: 4px;
+}
+
+.pdf-placeholder {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background-color: white;
+}
+
+.pdf-placeholder p {
+  color: #666;
+  font-size: 1rem;
+} 

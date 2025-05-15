@@ -3,6 +3,7 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { useAuth } from '../../context/AuthContext';
+import { summaryTemplate } from './summaryTemplate';
 import './FileUpload.css';
 
 // Initialize PDF.js worker with local file
@@ -16,6 +17,7 @@ export const FileUpload = () => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [numPages, setNumPages] = useState(null);
   const [pageNumber, setPageNumber] = useState(1);
+  const [htmlContent, setHtmlContent] = useState(summaryTemplate);
   const { token } = useAuth();
 
   const handleFileUpload = async (event) => {
@@ -62,6 +64,10 @@ export const FileUpload = () => {
 
       if (response.ok) {
         setUploadStatus('Your file has been uploaded successfully!');
+        // In the future, fetch the actual HTML content from the backend
+        // const summaryResponse = await fetch(`${BACKEND_URL}/files/summary/${data.fileId}`);
+        // const newHtmlContent = await summaryResponse.text();
+        // setHtmlContent(newHtmlContent);
       } else {
         setUploadStatus(data.error || 'Failed to upload file. Please try again.');
       }
@@ -116,49 +122,60 @@ export const FileUpload = () => {
         </div>
       )}
 
-      {previewUrl && (
-        <div className="pdf-preview">
-          <Document
-            file={previewUrl}
-            onLoadSuccess={onDocumentLoadSuccess}
-            loading={<div className="loading">Loading PDF...</div>}
-            error={<div className="error">Error loading PDF!</div>}
-            options={{
-              cMapUrl: 'https://unpkg.com/pdfjs-dist@3.4.120/cmaps/',
-              cMapPacked: true,
-            }}
-          >
-            <Page 
-              pageNumber={pageNumber}
-              width={600}
-              renderTextLayer={false}
-              renderAnnotationLayer={false}
-            />
-          </Document>
-          
-          {numPages && (
-            <div className="pdf-navigation">
-              <button 
-                onClick={previousPage}
-                disabled={pageNumber <= 1}
-                className="nav-button"
-              >
-                Previous
-              </button>
-              <span className="page-info">
-                Page {pageNumber} of {numPages}
-              </span>
-              <button 
-                onClick={nextPage}
-                disabled={pageNumber >= numPages}
-                className="nav-button"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      <div className="content-container">
+        {previewUrl ? (
+          <div className="pdf-preview">
+            <Document
+              file={previewUrl}
+              onLoadSuccess={onDocumentLoadSuccess}
+              loading={<div className="loading">Loading PDF...</div>}
+              error={<div className="error">Error loading PDF!</div>}
+              options={{
+                cMapUrl: 'https://unpkg.com/pdfjs-dist@3.4.120/cmaps/',
+                cMapPacked: true,
+              }}
+            >
+              <Page 
+                pageNumber={pageNumber}
+                width={600}
+                renderTextLayer={false}
+                renderAnnotationLayer={false}
+              />
+            </Document>
+            
+            {numPages && (
+              <div className="pdf-navigation">
+                <button 
+                  onClick={previousPage}
+                  disabled={pageNumber <= 1}
+                  className="nav-button"
+                >
+                  Previous
+                </button>
+                <span className="page-info">
+                  Page {pageNumber} of {numPages}
+                </span>
+                <button 
+                  onClick={nextPage}
+                  disabled={pageNumber >= numPages}
+                  className="nav-button"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="pdf-preview">
+            <div className="loading">Upload a PDF to view</div>
+          </div>
+        )}
+
+        <div 
+          className="summary-container"
+          dangerouslySetInnerHTML={{ __html: htmlContent }}
+        />
+      </div>
     </div>
   );
 }; 
