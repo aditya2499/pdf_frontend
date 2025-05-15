@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
+import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { useAuth } from '../../context/AuthContext';
 import './FileUpload.css';
 
-const BACKEND_URL = 'http://localhost:9000'; // Backend server URL
+// Initialize PDF.js worker with local file
+pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
+
+const BACKEND_URL = 'http://localhost:9000';
 
 export const FileUpload = () => {
   const [uploadStatus, setUploadStatus] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { token } = useAuth();  // Get token directly from AuthContext
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [numPages, setNumPages] = useState(null);
+  const [pageNumber, setPageNumber] = useState(1);
+  const { token } = useAuth();
 
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
@@ -28,6 +37,11 @@ export const FileUpload = () => {
       return;
     }
 
+    // Create preview URL
+    const fileUrl = URL.createObjectURL(file);
+    setPreviewUrl(fileUrl);
+    setPageNumber(1);
+
     setIsLoading(true);
     setUploadStatus('');
 
@@ -38,10 +52,10 @@ export const FileUpload = () => {
       const response = await fetch(`${BACKEND_URL}/files/upload`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${token}`,  // Use token directly from AuthContext
+          'Authorization': `Bearer ${token}`,
         },
         body: formData,
-        credentials: 'include', // This will send cookies with the request
+        credentials: 'include',
       });
 
       const data = await response.json();
@@ -49,7 +63,6 @@ export const FileUpload = () => {
       if (response.ok) {
         setUploadStatus('Your file has been uploaded successfully!');
       } else {
-        // Handle specific error messages from backend
         setUploadStatus(data.error || 'Failed to upload file. Please try again.');
       }
     } catch (error) {
@@ -57,6 +70,30 @@ export const FileUpload = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const onDocumentLoadSuccess = ({ numPages }) => {
+    setNumPages(numPages);
+  };
+
+  const changePage = (offset) => {
+    setPageNumber(prevPageNumber => {
+      const newPageNumber = prevPageNumber + offset;
+      if (newPageNumber >= 1 && newPageNumber <= numPages) {
+        return newPageNumber;
+      }
+      return prevPageNumber;
+    });
+  };
+
+  const previousPage = (e) => {
+    e.preventDefault();
+    changePage(-1);
+  };
+  
+  const nextPage = (e) => {
+    e.preventDefault();
+    changePage(1);
   };
 
   return (
@@ -72,9 +109,54 @@ export const FileUpload = () => {
       <label htmlFor="file-input" className="upload-button">
         {isLoading ? 'Uploading...' : 'Upload Paper'}
       </label>
+      
       {uploadStatus && (
         <div className={`upload-status ${uploadStatus.includes('successfully') ? 'success' : 'error'}`}>
           {uploadStatus}
+        </div>
+      )}
+
+      {previewUrl && (
+        <div className="pdf-preview">
+          <Document
+            file={previewUrl}
+            onLoadSuccess={onDocumentLoadSuccess}
+            loading={<div className="loading">Loading PDF...</div>}
+            error={<div className="error">Error loading PDF!</div>}
+            options={{
+              cMapUrl: 'https://unpkg.com/pdfjs-dist@3.4.120/cmaps/',
+              cMapPacked: true,
+            }}
+          >
+            <Page 
+              pageNumber={pageNumber}
+              width={600}
+              renderTextLayer={false}
+              renderAnnotationLayer={false}
+            />
+          </Document>
+          
+          {numPages && (
+            <div className="pdf-navigation">
+              <button 
+                onClick={previousPage}
+                disabled={pageNumber <= 1}
+                className="nav-button"
+              >
+                Previous
+              </button>
+              <span className="page-info">
+                Page {pageNumber} of {numPages}
+              </span>
+              <button 
+                onClick={nextPage}
+                disabled={pageNumber >= numPages}
+                className="nav-button"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
