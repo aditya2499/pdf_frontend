@@ -1,6 +1,6 @@
 import React from 'react';
 import { LoginButton } from './components/Login/LoginButton';
-import DocumentViewer from './components/DocumentViewer/DocumentViewer.jsx';
+import MainLayout from './components/MainLayout/MainLayout';
 import { useAuth } from './context/AuthContext';
 import './App.css';
 
@@ -41,7 +41,7 @@ function App() {
         </div>
       </header>
       <div className="viewer-container">
-        <DocumentViewer />
+        <MainLayout />
       </div>
     </div>
   );
