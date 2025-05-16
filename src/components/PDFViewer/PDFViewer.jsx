@@ -2,6 +2,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
+import ZoomControls from './ZoomControls/ZoomControls';
+import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
 
 // Initialize PDF.js worker
@@ -96,31 +98,20 @@ const PDFViewer = ({ file }) => {
       onMouseUp={handleTextSelection}
       onWheel={handleWheel}
     >
-      <div className="zoom-controls">
-        <button onClick={handleZoomOut} className="zoom-button">
-          <span>-</span>
-        </button>
-        <button onClick={handleResetZoom} className="zoom-button">
-          {Math.round(scale * 100)}%
-        </button>
-        <button onClick={handleZoomIn} className="zoom-button">
-          <span>+</span>
-        </button>
-      </div>
+      <ZoomControls
+        scale={scale}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onResetZoom={handleResetZoom}
+      />
+      
       {showChat && (
-        <button
-          className="chat-button"
-          style={{
-            position: 'absolute',
-            left: `${chatPosition.x}px`,
-            top: `${chatPosition.y}px`,
-            transform: 'translateX(-50%)',
-          }}
+        <ChatButton
+          position={chatPosition}
           onClick={handleChatClick}
-        >
-          Chat
-        </button>
+        />
       )}
+
       <Document
         file={pdfUrl}
         onLoadSuccess={onDocumentLoadSuccess}
