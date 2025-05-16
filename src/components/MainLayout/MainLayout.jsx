@@ -6,6 +6,8 @@ const MainLayout = () => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedText, setSelectedText] = useState('');
   const [showSelectedText, setShowSelectedText] = useState(false);
+  const [messages, setMessages] = useState([]);
+  const [inputValue, setInputValue] = useState('');
 
   const handleFileChange = (event) => {
     if (event.target.files && event.target.files[0]) {
@@ -21,6 +23,60 @@ const MainLayout = () => {
   const handleCloseSelectedText = () => {
     setSelectedText('');
     setShowSelectedText(false);
+  };
+
+  const handleInputChange = (e) => {
+    setInputValue(e.target.value);
+  };
+
+  const handleSubmit = () => {
+    if (inputValue.trim()) {
+      // Add user message
+      const userMessage = {
+        text: inputValue,
+        type: 'user',
+        timestamp: new Date().getTime(),
+        referencedText: showSelectedText ? selectedText : null
+      };
+      
+      // Add assistant message
+      const assistantMessage = {
+        text: "I'm processing your request...",
+        type: 'assistant',
+        timestamp: new Date().getTime() + 1
+      };
+
+      setMessages(prevMessages => [...prevMessages, userMessage, assistantMessage]);
+      setInputValue('');
+
+      // Clear selected text after sending
+      if (showSelectedText) {
+        handleCloseSelectedText();
+      }
+    }
+  };
+
+  const handleKeyPress = async (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
+
+  const renderMessage = (message) => {
+    return (
+      <div
+        key={message.timestamp}
+        className={`message ${message.type}-message`}
+      >
+        {message.referencedText && (
+          <div className="referenced-text">
+            {message.referencedText}
+          </div>
+        )}
+        {message.text && <div>{message.text}</div>}
+      </div>
+    );
   };
 
   return (
@@ -73,7 +129,7 @@ const MainLayout = () => {
         <div className="panel-content">
           <div className="chat-container">
             <div className="chat-messages">
-              {/* Chat messages will go here */}
+              {messages.map(renderMessage)}
             </div>
             <div className="chat-input-container">
               {showSelectedText && selectedText && (
@@ -90,11 +146,26 @@ const MainLayout = () => {
                   </button>
                 </div>
               )}
-              <input
-                type="text"
-                placeholder="Ask questions..."
-                className="chat-input"
-              />
+              <div className="input-wrapper">
+                <input
+                  type="text"
+                  placeholder="Ask questions..."
+                  className="chat-input"
+                  value={inputValue}
+                  onChange={handleInputChange}
+                  onKeyPress={handleKeyPress}
+                />
+                <button
+                  className="submit-button"
+                  onClick={handleSubmit}
+                  disabled={!inputValue.trim()}
+                  aria-label="Send message"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M5 12h14M12 5l7 7-7 7" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>
