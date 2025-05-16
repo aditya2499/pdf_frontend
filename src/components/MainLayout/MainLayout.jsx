@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import './MainLayout.css';
 
@@ -8,6 +8,15 @@ const MainLayout = () => {
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
+  const messagesEndRef = useRef(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
 
   const handleFileChange = (event) => {
     if (event.target.files && event.target.files[0]) {
@@ -130,6 +139,7 @@ const MainLayout = () => {
           <div className="chat-container">
             <div className="chat-messages">
               {messages.map(renderMessage)}
+              <div ref={messagesEndRef} />
             </div>
             <div className="chat-input-container">
               {showSelectedText && selectedText && (
