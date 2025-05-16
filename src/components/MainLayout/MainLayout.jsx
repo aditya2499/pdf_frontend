@@ -4,11 +4,23 @@ import './MainLayout.css';
 
 const MainLayout = () => {
   const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedText, setSelectedText] = useState('');
+  const [showSelectedText, setShowSelectedText] = useState(false);
 
   const handleFileChange = (event) => {
     if (event.target.files && event.target.files[0]) {
       setSelectedFile(event.target.files[0]);
     }
+  };
+
+  const handleChatButtonClick = (text) => {
+    setSelectedText(text);
+    setShowSelectedText(true);
+  };
+
+  const handleCloseSelectedText = () => {
+    setSelectedText('');
+    setShowSelectedText(false);
   };
 
   return (
@@ -27,7 +39,7 @@ const MainLayout = () => {
           </label>
         </div>
         <div className="pdf-container">
-          <PDFViewer file={selectedFile} />
+          <PDFViewer file={selectedFile} onChatClick={handleChatButtonClick} />
         </div>
       </div>
 
@@ -64,6 +76,20 @@ const MainLayout = () => {
               {/* Chat messages will go here */}
             </div>
             <div className="chat-input-container">
+              {showSelectedText && selectedText && (
+                <div className="selected-text-container">
+                  <p className="selected-text">{selectedText}</p>
+                  <button 
+                    className="close-button"
+                    onClick={handleCloseSelectedText}
+                    aria-label="Close"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                  </button>
+                </div>
+              )}
               <input
                 type="text"
                 placeholder="Ask questions..."

@@ -9,7 +9,7 @@ import './PDFViewer.css';
 // Initialize PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
 
-const PDFViewer = ({ file }) => {
+const PDFViewer = ({ file, onChatClick }) => {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [selectedText, setSelectedText] = useState("");
   const [showChat, setShowChat] = useState(false);
@@ -51,7 +51,9 @@ const PDFViewer = ({ file }) => {
   };
 
   const handleChatClick = () => {
-    console.log("Selected text:", selectedText);
+    if (onChatClick) {
+      onChatClick(selectedText);
+    }
     setShowChat(false);
   };
 
