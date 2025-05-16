@@ -106,7 +106,7 @@
 
 /* Chat button styles */
 .chat-button {
-  position: fixed;
+  position: absolute;
   padding: 6px 12px;
   background-color: #1a73e8;
   color: white;
@@ -119,11 +119,16 @@
   z-index: 1000;
   opacity: 0;
   animation: fadeIn 0.2s ease forwards;
+  pointer-events: auto;
+  white-space: nowrap;
+  max-width: calc(100% - 40px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .chat-button:hover {
   background-color: #1557b0;
-  transform: translateY(-2px);
+  transform: translateY(-2px) translateX(-50%);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 

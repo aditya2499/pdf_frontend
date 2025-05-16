@@ -34,10 +34,11 @@ const PDFViewer = ({ file }) => {
       const range = selection.getRangeAt(0);
       const rect = range.getBoundingClientRect();
       const containerRect = pdfContainerRef.current.getBoundingClientRect();
+      const scrollTop = pdfContainerRef.current.scrollTop;
 
-      // Calculate position for the chat button
+      // Calculate position for the chat button, accounting for scroll position
       const x = rect.left - containerRect.left + (rect.width / 2);
-      const y = rect.top - containerRect.top - 30; // 30px above the selection
+      const y = rect.top - containerRect.top + scrollTop - 30; // 30px above the selection
 
       setSelectedText(text);
       setChatPosition({ x, y });
