@@ -1,6 +1,5 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { FileUpload } from '../FileUpload/FileUpload';
 import './UserProfile.css';
 import DocumentViewer from '../DocumentViewer/DocumentViewer';
 

@@ -2,6 +2,8 @@ import React, { useEffect, useState, useRef } from "react";
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
+import { useAuth } from '../../context/AuthContext';
+import { fileService } from '../../services/file.service';
 import ZoomControls from './ZoomControls/ZoomControls';
 import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
@@ -16,17 +18,47 @@ const PDFViewer = ({ file, onChatClick }) => {
   const [chatPosition, setChatPosition] = useState({ x: 0, y: 0 });
   const [numPages, setNumPages] = useState(null);
   const [scale, setScale] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
   const pdfContainerRef = useRef(null);
+  const { token, setCurrentSession } = useAuth();
 
   useEffect(() => {
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setPdfUrl(url);
-      return () => {
-        URL.revokeObjectURL(url);
-      };
-    }
-  }, [file]);
+    const uploadFile = async () => {
+      if (!file) {
+        setPdfUrl(null);
+        return;
+      }
+
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        // First upload the file and get the server response
+        const response = await fileService.uploadFile(file, token);
+        
+        // Store the sessionId if present
+        if (response.sessionId) {
+          setCurrentSession(response.sessionId);
+        }
+
+        // After successful upload, create the URL for preview
+        const url = URL.createObjectURL(file);
+        setPdfUrl(url);
+
+        return () => {
+          URL.revokeObjectURL(url);
+        };
+      } catch (err) {
+        setError(err.message);
+        setPdfUrl(null);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    uploadFile();
+  }, [file, token, setCurrentSession]);
 
   const handleTextSelection = (event) => {
     const selection = window.getSelection();
@@ -84,6 +116,22 @@ const PDFViewer = ({ file, onChatClick }) => {
       });
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="pdf-placeholder">
+        <p>Uploading document...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="pdf-placeholder error">
+        <p>{error}</p>
+      </div>
+    );
+  }
 
   if (!file || !pdfUrl) {
     return (
