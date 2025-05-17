@@ -124,22 +124,6 @@ const MainLayout = () => {
         </div>
       </div>
 
-      {/* Middle Panel - Lesson Breakdown */}
-      <div className="panel breakdown-panel">
-        <div className="panel-header">Lesson Breakdown</div>
-        <div className="panel-content">
-          {selectedFile ? (
-            <div className="breakdown-content">
-              {/* Breakdown content will go here */}
-              <p>Rendered Breakdown PDF</p>
-            </div>
-          ) : (
-            <div className="empty-state">
-              Upload a document to see the breakdown
-            </div>
-          )}
-        </div>
-      </div>
 
       {/* Right Panel - Interactive Section */}
       <div className="panel interactive-panel">
