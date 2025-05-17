@@ -4,6 +4,7 @@ import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 import { useAuth } from '../../context/AuthContext';
 import { fileService } from '../../services/file.service';
+import { chatService } from '../../services/chat.service';
 import ZoomControls from './ZoomControls/ZoomControls';
 import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
@@ -20,26 +21,45 @@ const PDFViewer = ({ file, onChatClick }) => {
   const [scale, setScale] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [chatWindowId, setChatWindowId] = useState(null);
   const pdfContainerRef = useRef(null);
-  const { token, setCurrentSession } = useAuth();
+  const uploadInProgressRef = useRef(false);
+  const { token, setCurrentSession, sessionId } = useAuth();
+
+  // Add effect to log session and chat window IDs
+  useEffect(() => {
+    console.log('Current Session ID:', sessionId);
+    console.log('Current Chat Window ID:', chatWindowId);
+  }, [sessionId, chatWindowId]);
 
   useEffect(() => {
     const uploadFile = async () => {
-      if (!file) {
-        setPdfUrl(null);
+      if (!file || uploadInProgressRef.current) {
         return;
       }
 
+      uploadInProgressRef.current = true;
       setIsLoading(true);
       setError(null);
 
       try {
         // First upload the file and get the server response
         const response = await fileService.uploadFile(file, token);
+        console.log('File Upload Response:', response);
         
         // Store the sessionId if present
-        if (response.sessionId) {
-          setCurrentSession(response.sessionId);
+        if (response.session_id) {
+          setCurrentSession(response.session_id);
+          
+          // Create a new chat window
+          try {
+            const chatWindow = await chatService.createChatWindow(response.session_id, token);
+            console.log('Chat Window Created:', chatWindow);
+            setChatWindowId(chatWindow._id);
+          } catch (chatError) {
+            console.error('Failed to create chat window:', chatError);
+            // Don't throw here as we still want to show the PDF
+          }
         }
 
         // After successful upload, create the URL for preview
@@ -54,11 +74,12 @@ const PDFViewer = ({ file, onChatClick }) => {
         setPdfUrl(null);
       } finally {
         setIsLoading(false);
+        uploadInProgressRef.current = false;
       }
     };
 
     uploadFile();
-  }, [file, token, setCurrentSession]);
+  }, [file]);
 
   const handleTextSelection = (event) => {
     const selection = window.getSelection();
