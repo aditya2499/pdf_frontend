@@ -9,6 +9,7 @@ const MainLayout = () => {
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef(null);
+  const textareaRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -17,6 +18,16 @@ const MainLayout = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (textarea) {
+      textarea.style.height = 'auto';
+      const scrollHeight = textarea.scrollHeight;
+      textarea.style.height = `${Math.min(scrollHeight, 120)}px`;
+    }
+  }, [inputValue]);
 
   const handleFileChange = (event) => {
     if (event.target.files && event.target.files[0]) {
@@ -57,6 +68,11 @@ const MainLayout = () => {
 
       setMessages(prevMessages => [...prevMessages, userMessage, assistantMessage]);
       setInputValue('');
+      
+      // Reset textarea height
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
 
       // Clear selected text after sending
       if (showSelectedText) {
@@ -157,13 +173,14 @@ const MainLayout = () => {
                 </div>
               )}
               <div className="input-wrapper">
-                <input
-                  type="text"
+                <textarea
+                  ref={textareaRef}
+                  rows="1"
                   placeholder="Ask questions..."
                   className="chat-input"
                   value={inputValue}
                   onChange={handleInputChange}
-                  onKeyPress={handleKeyPress}
+                  onKeyDown={handleKeyPress}
                 />
                 <button
                   className="submit-button"
