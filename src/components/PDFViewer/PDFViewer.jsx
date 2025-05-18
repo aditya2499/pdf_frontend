@@ -21,16 +21,9 @@ const PDFViewer = ({ file, onChatClick }) => {
   const [scale, setScale] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [chatWindowId, setChatWindowId] = useState(null);
   const pdfContainerRef = useRef(null);
   const uploadInProgressRef = useRef(false);
-  const { token, setCurrentSession, sessionId } = useAuth();
-
-  // Add effect to log session and chat window IDs
-  useEffect(() => {
-    console.log('Current Session ID:', sessionId);
-    console.log('Current Chat Window ID:', chatWindowId);
-  }, [sessionId, chatWindowId]);
+  const { token, setCurrentSession, sessionId, setCurrentChatWindow, chatWindowId } = useAuth();
 
   useEffect(() => {
     const uploadFile = async () => {
@@ -55,7 +48,7 @@ const PDFViewer = ({ file, onChatClick }) => {
           try {
             const chatWindow = await chatService.createChatWindow(response.session_id, token);
             console.log('Chat Window Created:', chatWindow);
-            setChatWindowId(chatWindow._id);
+            setCurrentChatWindow(chatWindow._id);
           } catch (chatError) {
             console.error('Failed to create chat window:', chatError);
             // Don't throw here as we still want to show the PDF
@@ -104,7 +97,7 @@ const PDFViewer = ({ file, onChatClick }) => {
   };
 
   const handleChatClick = () => {
-    if (onChatClick) {
+    if (onChatClick && chatWindowId) {
       onChatClick(selectedText);
     }
     setShowChat(false);

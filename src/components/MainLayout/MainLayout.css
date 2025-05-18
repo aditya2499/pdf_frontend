@@ -344,4 +344,13 @@
   height: 100%;
   color: #666;
   font-size: 0.9rem;
+}
+
+.message.error {
+  background-color: #ffebee;
+  border: 1px solid #ffcdd2;
+}
+
+.message.error div {
+  color: #c62828;
 } 

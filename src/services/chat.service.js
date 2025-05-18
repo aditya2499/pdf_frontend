@@ -26,5 +26,34 @@ export const chatService = {
     } catch (error) {
       throw error;
     }
+  },
+
+  sendMessage: async (sessionId, windowId, content, quote, token) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/chat/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Origin': window.location.origin
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          session_id: sessionId,
+          window_id: windowId,
+          content: content,
+          quote: quote || null
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to send message');
+      }
+
+      const data = await response.json();
+      return data.message;
+    } catch (error) {
+      throw error;
+    }
   }
 }; 

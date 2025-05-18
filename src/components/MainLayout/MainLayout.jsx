@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import PDFViewer from '../PDFViewer/PDFViewer';
+import { useAuth } from '../../context/AuthContext';
+import { chatService } from '../../services/chat.service';
 import './MainLayout.css';
 
 const MainLayout = () => {
@@ -10,6 +12,7 @@ const MainLayout = () => {
   const [inputValue, setInputValue] = useState('');
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
+  const { token, sessionId, chatWindowId } = useAuth();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -37,7 +40,7 @@ const MainLayout = () => {
 
   const handleChatButtonClick = (text) => {
     setSelectedText(text);
-    setShowSelectedText(true);
+    setShowSelectedText(Boolean(text));
   };
 
   const handleCloseSelectedText = () => {
@@ -49,24 +52,26 @@ const MainLayout = () => {
     setInputValue(e.target.value);
   };
 
-  const handleSubmit = () => {
-    if (inputValue.trim()) {
-      // Add user message
+  const handleSubmit = async () => {
+    if (inputValue.trim() && chatWindowId) {
+      const quote = showSelectedText ? selectedText : null;
+      
+      // Add user message to UI immediately
       const userMessage = {
         text: inputValue,
         type: 'user',
         timestamp: new Date().getTime(),
-        referencedText: showSelectedText ? selectedText : null
+        referencedText: quote
       };
       
-      // Add assistant message
-      const assistantMessage = {
+      // Add temporary assistant message
+      const tempAssistantMessage = {
         text: "I'm processing your request...",
         type: 'assistant',
         timestamp: new Date().getTime() + 1
       };
 
-      setMessages(prevMessages => [...prevMessages, userMessage, assistantMessage]);
+      setMessages(prevMessages => [...prevMessages, userMessage, tempAssistantMessage]);
       setInputValue('');
       
       // Reset textarea height
@@ -74,10 +79,53 @@ const MainLayout = () => {
         textareaRef.current.style.height = 'auto';
       }
 
+      try {
+        // Send message to API
+        const response = await chatService.sendMessage(
+          sessionId,
+          chatWindowId,
+          inputValue,
+          quote,
+          token
+        );
+
+        // Update the temporary assistant message with the actual response
+        setMessages(prevMessages => {
+          const newMessages = [...prevMessages];
+          newMessages[newMessages.length - 1] = {
+            text: response.content,
+            type: 'assistant',
+            timestamp: new Date(response.created_at).getTime()
+          };
+          return newMessages;
+        });
+      } catch (error) {
+        console.error('Error sending message:', error);
+        // Update the temporary assistant message with the error
+        setMessages(prevMessages => {
+          const newMessages = [...prevMessages];
+          newMessages[newMessages.length - 1] = {
+            text: "Sorry, there was an error processing your message. Please try again.",
+            type: 'assistant',
+            timestamp: new Date().getTime(),
+            isError: true
+          };
+          return newMessages;
+        });
+      }
+
       // Clear selected text after sending
       if (showSelectedText) {
         handleCloseSelectedText();
       }
+    } else if (!chatWindowId) {
+      // Show error message if no chat window ID is available
+      setMessages(prevMessages => [...prevMessages, {
+        text: "Please wait for the document to finish uploading before sending messages.",
+        type: 'assistant',
+        timestamp: new Date().getTime(),
+        isError: true
+      }]);
     }
   };
 
@@ -92,7 +140,7 @@ const MainLayout = () => {
     return (
       <div
         key={message.timestamp}
-        className={`message ${message.type}-message`}
+        className={`message ${message.type}-message ${message.isError ? 'error' : ''}`}
       >
         {message.referencedText && (
           <div className="referenced-text">
