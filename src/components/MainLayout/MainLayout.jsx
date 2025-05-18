@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
+import { streamService } from '../../services/stream.service';
 import './MainLayout.css';
 
 const MainLayout = () => {
@@ -66,9 +67,10 @@ const MainLayout = () => {
       
       // Add temporary assistant message
       const tempAssistantMessage = {
-        text: "I'm processing your request...",
+        text: "",
         type: 'assistant',
-        timestamp: new Date().getTime() + 1
+        timestamp: new Date().getTime() + 1,
+        isStreaming: true
       };
 
       setMessages(prevMessages => [...prevMessages, userMessage, tempAssistantMessage]);
@@ -89,27 +91,62 @@ const MainLayout = () => {
           token
         );
 
-        // Update the temporary assistant message with the actual response
-        setMessages(prevMessages => {
-          const newMessages = [...prevMessages];
-          newMessages[newMessages.length - 1] = {
-            text: response.content,
-            type: 'assistant',
-            timestamp: new Date(response.created_at).getTime()
-          };
-          return newMessages;
-        });
+        // Start streaming the assistant's response
+        let accumulatedText = "";
+        const cleanup = streamService.streamMessage(
+          response.message['_id'],
+          token,
+          (chunk) => {
+            accumulatedText += chunk;
+            // Update the assistant message with the accumulated text
+            setMessages(prevMessages => {
+              const newMessages = [...prevMessages];
+              const lastMessage = newMessages[newMessages.length - 1];
+              if (lastMessage.type === 'assistant' && lastMessage.isStreaming) {
+                lastMessage.text = accumulatedText;
+              }
+              return newMessages;
+            });
+          },
+          (error) => {
+            console.error('Streaming error:', error);
+            setMessages(prevMessages => {
+              const newMessages = [...prevMessages];
+              const lastMessage = newMessages[newMessages.length - 1];
+              if (lastMessage.type === 'assistant' && lastMessage.isStreaming) {
+                lastMessage.text = "Sorry, there was an error processing your message. Please try again.";
+                lastMessage.isError = true;
+                lastMessage.isStreaming = false;
+              }
+              return newMessages;
+            });
+          },
+          () => {
+            // On complete, remove the streaming flag
+            setMessages(prevMessages => {
+              const newMessages = [...prevMessages];
+              const lastMessage = newMessages[newMessages.length - 1];
+              if (lastMessage.type === 'assistant' && lastMessage.isStreaming) {
+                lastMessage.isStreaming = false;
+              }
+              return newMessages;
+            });
+          }
+        );
+
+        // Cleanup streaming when component unmounts or on error
+        return () => cleanup();
       } catch (error) {
         console.error('Error sending message:', error);
         // Update the temporary assistant message with the error
         setMessages(prevMessages => {
           const newMessages = [...prevMessages];
-          newMessages[newMessages.length - 1] = {
-            text: "Sorry, there was an error processing your message. Please try again.",
-            type: 'assistant',
-            timestamp: new Date().getTime(),
-            isError: true
-          };
+          const lastMessage = newMessages[newMessages.length - 1];
+          if (lastMessage.type === 'assistant' && lastMessage.isStreaming) {
+            lastMessage.text = "Sorry, there was an error processing your message. Please try again.";
+            lastMessage.isError = true;
+            lastMessage.isStreaming = false;
+          }
           return newMessages;
         });
       }
@@ -140,7 +177,7 @@ const MainLayout = () => {
     return (
       <div
         key={message.timestamp}
-        className={`message ${message.type}-message ${message.isError ? 'error' : ''}`}
+        className={`message ${message.type}-message ${message.isError ? 'error' : ''} ${message.isStreaming ? 'streaming' : ''}`}
       >
         {message.referencedText && (
           <div className="referenced-text">
@@ -148,6 +185,13 @@ const MainLayout = () => {
           </div>
         )}
         {message.text && <div>{message.text}</div>}
+        {message.isStreaming && (
+          <div className="streaming-indicator">
+            <span className="dot"></span>
+            <span className="dot"></span>
+            <span className="dot"></span>
+          </div>
+        )}
       </div>
     );
   };

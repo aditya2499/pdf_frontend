@@ -51,7 +51,10 @@ export const chatService = {
       }
 
       const data = await response.json();
-      return data.message;
+      return {
+        message: data.message,
+        assistant_message_id: data.assistant_message_id // Assuming the server returns this in the response
+      };
     } catch (error) {
       throw error;
     }
