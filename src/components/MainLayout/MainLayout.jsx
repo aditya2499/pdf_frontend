@@ -14,6 +14,7 @@ const MainLayout = () => {
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
   const { token, sessionId, chatWindowId } = useAuth();
@@ -84,6 +85,7 @@ const MainLayout = () => {
 
       setMessages(prevMessages => [...prevMessages, userMessage, tempAssistantMessage]);
       setInputValue('');
+      setIsStreaming(true);
       
       // Reset textarea height
       if (textareaRef.current) {
@@ -129,6 +131,7 @@ const MainLayout = () => {
               }
               return newMessages;
             });
+            setIsStreaming(false);
           },
           () => {
             // On complete, remove the streaming flag
@@ -140,6 +143,7 @@ const MainLayout = () => {
               }
               return newMessages;
             });
+            setIsStreaming(false);
           }
         );
 
@@ -158,6 +162,7 @@ const MainLayout = () => {
           }
           return newMessages;
         });
+        setIsStreaming(false);
       }
 
       // Clear selected text after sending
@@ -176,7 +181,7 @@ const MainLayout = () => {
   };
 
   const handleKeyPress = async (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !isStreaming) {
       e.preventDefault();
       handleSubmit();
     }
@@ -269,7 +274,7 @@ const MainLayout = () => {
                 <button
                   className="submit-button"
                   onClick={handleSubmit}
-                  disabled={!inputValue.trim()}
+                  disabled={!inputValue.trim() || isStreaming}
                   aria-label="Send message"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
