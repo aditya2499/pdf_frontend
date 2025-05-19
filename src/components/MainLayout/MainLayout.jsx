@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
@@ -6,7 +7,9 @@ import { streamService } from '../../services/stream.service';
 import './MainLayout.css';
 
 const MainLayout = () => {
-  const [selectedFile, setSelectedFile] = useState(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [selectedFile, setSelectedFile] = useState(location.state?.file || null);
   const [selectedText, setSelectedText] = useState('');
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -14,6 +17,12 @@ const MainLayout = () => {
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
   const { token, sessionId, chatWindowId } = useAuth();
+
+  useEffect(() => {
+    if (!location.state?.file) {
+      navigate('/', { replace: true });
+    }
+  }, [location.state, navigate]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -215,7 +224,6 @@ const MainLayout = () => {
           <PDFViewer file={selectedFile} onChatClick={handleChatButtonClick} />
         </div>
       </div>
-
 
       {/* Right Panel - Interactive Section */}
       <div className="panel interactive-panel">
