@@ -2,15 +2,15 @@
   min-height: calc(100vh - 60px); /* Adjust based on header height */
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-start;  /* Changed from center to allow content to flow naturally */
   padding: 2rem;
   background-color: #f8f9fa;
 }
 
 .landing-content {
   text-align: center;
-  max-width: 600px;
   width: 100%;
+  max-width: 1200px;
 }
 
 .landing-content h1 {
@@ -90,4 +90,60 @@
   border: 1px solid #f5c6cb;
   border-radius: 4px;
   font-size: 0.9rem;
+}
+
+.sessions-grid {
+  margin-top: 2rem;
+  width: 100%;
+}
+
+.sessions-grid h2 {
+  font-size: 1.5rem;
+  margin-bottom: 1rem;
+  color: #333;
+  text-align: left;
+}
+
+.sessions-container {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 20px;
+  width: 100%;
+}
+
+.session-card {
+  width: calc(33.33% - 14px);  /* 3 cards per row with gap consideration */
+  min-width: 250px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.session-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.session-thumbnail {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #eee;
+  /* padding: 1rem; */
+}
+
+.session-info {
+  padding: 1rem;
+}
+
+.session-info p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #666;
+  text-align: left;
 } 
