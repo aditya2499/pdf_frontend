@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import './LandingPage.css';
 import { API_BASE_URL } from '../../config/constants';
+import { fileService } from '../../services/file.service';
 // import { useAuth } from '../../context/AuthContext';
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -13,6 +14,8 @@ const LandingPage = () => {
   const [sessions, setSessions] = useState([]);
   const [thumbnails, setThumbnails] = useState({});
   const { token } = useAuth();
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
   // Fetch sessions when user is logged in
   useEffect(() => {
     const fetchSessions = async () => {
@@ -89,12 +92,25 @@ const LandingPage = () => {
     }
   }, [message]);
 
-  const handleFileChange = (event) => {
+  const handleFileChange = async (event) => {
     if (!userInfo) {
       return; // Don't proceed if user is not logged in
     }
     if (event.target.files && event.target.files[0]) {
-      navigate('/viewer', { state: { file: event.target.files[0] } });
+      setUploading(true);
+      setUploadError(null);
+      try {
+        const response = await fileService.uploadFile(event.target.files[0], token);
+        if (response.session_id) {
+          navigate(`/viewer/${response.session_id}`);
+        } else {
+          setUploadError('Failed to get session ID from server.');
+        }
+      } catch (err) {
+        setUploadError(err.message || 'Failed to upload file.');
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
@@ -110,7 +126,7 @@ const LandingPage = () => {
     setIsDragging(false);
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = async (e) => {
     e.preventDefault();
     setIsDragging(false);
     if (!userInfo) {
@@ -118,7 +134,20 @@ const LandingPage = () => {
     }
     const files = e.dataTransfer.files;
     if (files && files[0]) {
-      navigate('/viewer', { state: { file: files[0] } });
+      setUploading(true);
+      setUploadError(null);
+      try {
+        const response = await fileService.uploadFile(files[0], token);
+        if (response.session_id) {
+          navigate(`/viewer/${response.session_id}`);
+        } else {
+          setUploadError('Failed to get session ID from server.');
+        }
+      } catch (err) {
+        setUploadError(err.message || 'Failed to upload file.');
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
@@ -147,9 +176,11 @@ const LandingPage = () => {
                     accept="application/pdf"
                     onChange={handleFileChange}
                     className="hidden"
+                    disabled={uploading}
                   />
-                  Choose a file
+                  {uploading ? 'Uploading...' : 'Choose a file'}
                 </label>
+                {uploadError && <div className="upload-error">{uploadError}</div>}
               </>
             ) : (
               <>

@@ -44,6 +44,24 @@ export const fileService = {
     }
   },
 
+  getPdfBySessionId: async (sessionId, token) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/files/sessions/${sessionId}/pdf`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch PDF');
+      }
+      return await response.blob();
+    } catch (error) {
+      throw new Error('Error fetching PDF');
+    }
+  },
+
   // Add other file-related API calls here in the future
   // For example:
   // getSummary: async (fileId, token) => { ... }

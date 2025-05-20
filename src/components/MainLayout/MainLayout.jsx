@@ -1,28 +1,71 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
+import { fileService } from '../../services/file.service';
 import './MainLayout.css';
+import { API_BASE_URL } from '../../config/constants'
 
 const MainLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { session_id } = useParams();
   const [selectedFile, setSelectedFile] = useState(location.state?.file || null);
   const [selectedText, setSelectedText] = useState('');
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
-  const { token, sessionId, chatWindowId } = useAuth();
+  const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow } = useAuth();
+
+  // Handle loading PDF by session_id
+  useEffect(() => {
+    const fetchSessionAndPdf = async () => {
+      // conso
+      if (session_id) {
+        try {
+          // Fetch session info
+          const sessionRes = await fetch(`${API_BASE_URL}/files/sessions/${session_id}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+            credentials: 'include',
+          });
+          if (!sessionRes.ok) throw new Error('Failed to fetch session info');
+          const sessionData = await sessionRes.json();
+          setCurrentSession(session_id);
+          if (sessionData.session?.chat_windows?.[0]?._id) {
+            setCurrentChatWindow(sessionData.session.chat_windows[0]._id);
+          }
+          // Fetch PDF
+          const pdfBlob = await fileService.getPdfBySessionId(session_id, token);
+          const url = URL.createObjectURL(pdfBlob);
+          setPdfUrl(url);
+          setSelectedFile(null); // Clear file upload state
+        } catch (err) {
+          navigate('/', { replace: true });
+        }
+      } else {
+        setPdfUrl(null);
+      }
+    };
+    fetchSessionAndPdf();
+    // Cleanup blob URL on unmount
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    };
+    // eslint-disable-next-line
+  }, [session_id, token]);
 
   useEffect(() => {
-    if (!location.state?.file) {
+    if (!session_id && !location.state?.file) {
       navigate('/', { replace: true });
     }
-  }, [location.state, navigate]);
+  }, [session_id, location.state, navigate]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -45,6 +88,7 @@ const MainLayout = () => {
   const handleFileChange = (event) => {
     if (event.target.files && event.target.files[0]) {
       setSelectedFile(event.target.files[0]);
+      setPdfUrl(null);
     }
   };
 
@@ -217,7 +261,7 @@ const MainLayout = () => {
           </label>
         </div>
         <div className="pdf-container">
-          <PDFViewer file={selectedFile} onChatClick={handleChatButtonClick} />
+          <PDFViewer file={selectedFile || pdfUrl} onChatClick={handleChatButtonClick} />
         </div>
       </div>
 

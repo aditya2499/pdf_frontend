@@ -2,9 +2,6 @@ import React, { useEffect, useState, useRef } from "react";
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
-import { useAuth } from '../../context/AuthContext';
-import { fileService } from '../../services/file.service';
-import { chatService } from '../../services/chat.service';
 import ZoomControls from './ZoomControls/ZoomControls';
 import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
@@ -19,59 +16,26 @@ const PDFViewer = ({ file, onChatClick }) => {
   const [chatPosition, setChatPosition] = useState({ x: 0, y: 0 });
   const [numPages, setNumPages] = useState(null);
   const [scale, setScale] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const pdfContainerRef = useRef(null);
-  const uploadInProgressRef = useRef(false);
-  const { token, setCurrentSession, sessionId, setCurrentChatWindow, chatWindowId } = useAuth();
 
   useEffect(() => {
-    const uploadFile = async () => {
-      if (!file || uploadInProgressRef.current) {
-        return;
-      }
-
-      uploadInProgressRef.current = true;
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        // First upload the file and get the server response
-        const response = await fileService.uploadFile(file, token);
-        console.log('File Upload Response:', response);
-        
-        // Store the sessionId if present
-        if (response.session_id) {
-          setCurrentSession(response.session_id);
-          
-          // Create a new chat window
-          try {
-            const chatWindow = await chatService.createChatWindow(response.session_id, token);
-            console.log('Chat Window Created:', chatWindow);
-            setCurrentChatWindow(chatWindow._id);
-          } catch (chatError) {
-            console.error('Failed to create chat window:', chatError);
-            // Don't throw here as we still want to show the PDF
-          }
-        }
-
-        // After successful upload, create the URL for preview
-        const url = URL.createObjectURL(file);
-        setPdfUrl(url);
-
-        return () => {
-          URL.revokeObjectURL(url);
-        };
-      } catch (err) {
-        setError(err.message);
-        setPdfUrl(null);
-      } finally {
-        setIsLoading(false);
-        uploadInProgressRef.current = false;
-      }
-    };
-
-    uploadFile();
+    if (!file) {
+      setPdfUrl(null);
+      return;
+    }
+    // If file is a File or Blob, create an object URL
+    if (file instanceof File || file instanceof Blob) {
+      const url = URL.createObjectURL(file);
+      setPdfUrl(url);
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    } else if (typeof file === 'string') {
+      setPdfUrl(file);
+    } else {
+      setPdfUrl(null);
+    }
   }, [file]);
 
   const handleTextSelection = (event) => {
@@ -97,7 +61,7 @@ const PDFViewer = ({ file, onChatClick }) => {
   };
 
   const handleChatClick = () => {
-    if (onChatClick && chatWindowId) {
+    if (onChatClick) {
       onChatClick(selectedText);
     }
     setShowChat(false);
@@ -131,10 +95,10 @@ const PDFViewer = ({ file, onChatClick }) => {
     }
   };
 
-  if (isLoading) {
+  if (!file || !pdfUrl) {
     return (
       <div className="pdf-placeholder">
-        <p>Uploading document...</p>
+        <p>Awaiting document...</p>
       </div>
     );
   }
@@ -143,14 +107,6 @@ const PDFViewer = ({ file, onChatClick }) => {
     return (
       <div className="pdf-placeholder error">
         <p>{error}</p>
-      </div>
-    );
-  }
-
-  if (!file || !pdfUrl) {
-    return (
-      <div className="pdf-placeholder">
-        <p>Awaiting document upload...</p>
       </div>
     );
   }
@@ -168,14 +124,12 @@ const PDFViewer = ({ file, onChatClick }) => {
         onZoomOut={handleZoomOut}
         onResetZoom={handleResetZoom}
       />
-      
       {showChat && (
         <ChatButton
           position={chatPosition}
           onClick={handleChatClick}
         />
       )}
-
       <Document
         file={pdfUrl}
         onLoadSuccess={onDocumentLoadSuccess}

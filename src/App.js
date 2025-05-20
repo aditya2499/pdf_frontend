@@ -49,6 +49,16 @@ function App() {
                 )
               } 
             />
+            <Route 
+              path="/viewer/:session_id" 
+              element={
+                userInfo ? (
+                  <MainLayout />
+                ) : (
+                  <Navigate to="/" replace state={{ message: "Please sign in to view documents" }} />
+                )
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
