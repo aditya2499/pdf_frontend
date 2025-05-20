@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
-import { streamService } from '../../services/stream.service';
 import './MainLayout.css';
 
 const MainLayout = () => {
@@ -93,19 +92,13 @@ const MainLayout = () => {
       }
 
       try {
-        // Send message to API
-        const response = await chatService.sendMessage(
+        // Send message and handle streaming response
+        let accumulatedText = "";
+        await chatService.sendMessage(
           sessionId,
           chatWindowId,
           inputValue,
           quote,
-          token
-        );
-
-        // Start streaming the assistant's response
-        let accumulatedText = "";
-        const cleanup = streamService.streamMessage(
-          response.message['_id'],
           token,
           (chunk) => {
             accumulatedText += chunk;
@@ -120,7 +113,7 @@ const MainLayout = () => {
             });
           },
           (error) => {
-            console.error('Streaming error:', error);
+            console.error('Error:', error);
             setMessages(prevMessages => {
               const newMessages = [...prevMessages];
               const lastMessage = newMessages[newMessages.length - 1];
@@ -147,8 +140,6 @@ const MainLayout = () => {
           }
         );
 
-        // Cleanup streaming when component unmounts or on error
-        return () => cleanup();
       } catch (error) {
         console.error('Error sending message:', error);
         // Update the temporary assistant message with the error

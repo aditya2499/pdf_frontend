@@ -13,7 +13,8 @@ export const chatService = {
         credentials: 'include',
         body: JSON.stringify({
           session_id: sessionId,
-          name: "PDF Analysis Chat"
+          name: "PDF Analysis Chat",
+          window_type: "basic"
         })
       });
 
@@ -28,7 +29,7 @@ export const chatService = {
     }
   },
 
-  sendMessage: async (sessionId, windowId, content, quote, token) => {
+  sendMessage: async (sessionId, windowId, content, quote, token, onMessage, onError, onComplete) => {
     try {
       const response = await fetch(`${API_BASE_URL}/chat/messages`, {
         method: 'POST',
@@ -50,12 +51,44 @@ export const chatService = {
         throw new Error('Failed to send message');
       }
 
-      const data = await response.json();
-      return {
-        message: data.message,
-        assistant_message_id: data.assistant_message_id // Assuming the server returns this in the response
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      const processStream = async () => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) {
+              onComplete && onComplete();
+              break;
+            }
+
+            const chunk = decoder.decode(value);
+            const lines = chunk.split('\n');
+
+            for (const line of lines) {
+              if (line.startsWith('data: ')) {
+                const data = line.slice(6); // Remove 'data: ' prefix
+                
+                if (data === '[DONE]') {
+                  onComplete && onComplete();
+                  continue;
+                }
+
+                onMessage && onMessage(data);
+              }
+            }
+          }
+        } catch (error) {
+          onError && onError(error);
+        }
       };
+
+      processStream();
+
+      return response;
     } catch (error) {
+      onError && onError(error);
       throw error;
     }
   }
