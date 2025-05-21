@@ -81,7 +81,7 @@ const MainLayout = () => {
           // Map API messages to UI format
           const mappedMessages = (data.messages || []).map(msg => ({
             text: msg.content,
-            type: msg.role,
+            type: msg.role === 'user' ? 'user' : 'assistant',
             timestamp: new Date(msg.created_at).getTime(),
           }));
           setMessages(mappedMessages);
@@ -259,7 +259,7 @@ const MainLayout = () => {
   const renderMessage = (message) => {
     return (
       <div
-        key={message.timestamp}
+        key={message.timestamp + Math.random()}
         className={`message ${message.type}-message ${message.isError ? 'error' : ''} ${message.isStreaming ? 'streaming' : ''}`}
       >
         {message.referencedText && (
@@ -282,6 +282,40 @@ const MainLayout = () => {
   const handleChatWindowClick = (windowId) => {
     setSelectedChatWindowId(windowId);
     setCurrentChatWindow(windowId);
+  };
+
+  // Helper: create new chat window
+  const createNewChatWindow = async (sessionId, token) => {
+    const res = await fetch(`${API_BASE_URL}/chat/windows`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        session_id: sessionId,
+        name: 'New Chat',
+        window_type: 'basic',
+      }),
+    });
+    if (!res.ok) throw new Error('Failed to create chat window');
+    return await res.json();
+  };
+
+  const handleAddChatWindow = async () => {
+    try {
+      const newWindow = await createNewChatWindow(session_id, token);
+      const newWinObj = {
+        _id: newWindow.chat_window._id || newWindow.id || newWindow.session_id + '-' + Date.now(),
+        ...newWindow,
+      };
+      setChatWindows(prev => [...prev, newWinObj]);
+      setSelectedChatWindowId(newWinObj._id);
+      setCurrentChatWindow(newWinObj._id);
+    } catch (err) {
+      setMessages([{ text: 'Failed to create new chat window.', type: 'assistant', isError: true, timestamp: Date.now() }]);
+    }
   };
 
   return (
@@ -308,16 +342,25 @@ const MainLayout = () => {
       <div className="panel interactive-panel">
         {/* Chat Windows Tabs */}
         <div className="panel-header">
-          <div className="tab-group">
+          <div className="tab-group" style={{ display: 'flex', overflowX: 'auto', gap: 4 }}>
             {chatWindows.map((win) => (
               <button
                 key={win._id}
                 className={`tab-button${selectedChatWindowId === win._id ? ' active' : ''}`}
                 onClick={() => handleChatWindowClick(win._id)}
+                style={{ flex: '0 0 auto' }}
               >
                 {win.name || 'Chat'}
               </button>
             ))}
+            <button
+              className="tab-button add-tab"
+              onClick={handleAddChatWindow}
+              aria-label="Add new chat window"
+              style={{ flex: '0 0 auto', marginLeft: 8, fontSize: 20, fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}
+            >
+              +
+            </button>
           </div>
         </div>
         <div className="panel-content">
