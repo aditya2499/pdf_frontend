@@ -21,11 +21,12 @@ const MainLayout = () => {
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
   const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow } = useAuth();
+  const [chatWindows, setChatWindows] = useState([]);
+  const [selectedChatWindowId, setSelectedChatWindowId] = useState(null);
 
   // Handle loading PDF by session_id
   useEffect(() => {
     const fetchSessionAndPdf = async () => {
-      // conso
       if (session_id) {
         try {
           // Fetch session info
@@ -38,8 +39,11 @@ const MainLayout = () => {
           if (!sessionRes.ok) throw new Error('Failed to fetch session info');
           const sessionData = await sessionRes.json();
           setCurrentSession(session_id);
-          if (sessionData.session?.chat_windows?.[0]?._id) {
-            setCurrentChatWindow(sessionData.session.chat_windows[0]._id);
+          const windows = sessionData.session?.chat_windows || [];
+          setChatWindows(windows);
+          if (windows.length > 0) {
+            setSelectedChatWindowId(windows[0]._id);
+            setCurrentChatWindow(windows[0]._id);
           }
           // Fetch PDF
           const pdfBlob = await fileService.getPdfBySessionId(session_id, token);
@@ -60,6 +64,36 @@ const MainLayout = () => {
     };
     // eslint-disable-next-line
   }, [session_id, token]);
+
+  // Fetch messages for selected chat window
+  useEffect(() => {
+    const fetchMessages = async () => {
+      if (selectedChatWindowId) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/files/windows/${selectedChatWindowId}/messages`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+            credentials: 'include',
+          });
+          if (!res.ok) throw new Error('Failed to fetch messages');
+          const data = await res.json();
+          // Map API messages to UI format
+          const mappedMessages = (data.messages || []).map(msg => ({
+            text: msg.content,
+            type: msg.role,
+            timestamp: new Date(msg.created_at).getTime(),
+          }));
+          setMessages(mappedMessages);
+        } catch (err) {
+          setMessages([{ text: 'Failed to load messages.', type: 'assistant', isError: true, timestamp: Date.now() }]);
+        }
+      } else {
+        setMessages([]);
+      }
+    };
+    fetchMessages();
+  }, [selectedChatWindowId, token]);
 
   useEffect(() => {
     if (!session_id && !location.state?.file) {
@@ -245,11 +279,16 @@ const MainLayout = () => {
     );
   };
 
+  const handleChatWindowClick = (windowId) => {
+    setSelectedChatWindowId(windowId);
+    setCurrentChatWindow(windowId);
+  };
+
   return (
     <div className="main-layout">
       {/* Left Panel - PDF Viewer */}
       <div className="panel pdf-panel">
-        <div className="upload-section">
+        {/* <div className="upload-section">
           <label className="upload-button">
             <input
               type="file"
@@ -259,7 +298,7 @@ const MainLayout = () => {
             />
             Upload Content
           </label>
-        </div>
+        </div> */}
         <div className="pdf-container">
           <PDFViewer file={selectedFile || pdfUrl} onChatClick={handleChatButtonClick} />
         </div>
@@ -267,12 +306,18 @@ const MainLayout = () => {
 
       {/* Right Panel - Interactive Section */}
       <div className="panel interactive-panel">
+        {/* Chat Windows Tabs */}
         <div className="panel-header">
           <div className="tab-group">
-            <button className="tab-button active">Interactive</button>
-            <button className="tab-button">Summary</button>
-            <button className="tab-button">Quiz</button>
-            <button className="tab-button">Concept Map</button>
+            {chatWindows.map((win) => (
+              <button
+                key={win._id}
+                className={`tab-button${selectedChatWindowId === win._id ? ' active' : ''}`}
+                onClick={() => handleChatWindowClick(win._id)}
+              >
+                {win.name || 'Chat'}
+              </button>
+            ))}
           </div>
         </div>
         <div className="panel-content">
