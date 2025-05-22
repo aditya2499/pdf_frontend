@@ -8,12 +8,11 @@ import { fileService } from '../../services/file.service';
 const LandingPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userInfo } = useAuth();
+  const { userInfo, token, setAuthError } = useAuth();
   const [isDragging, setIsDragging] = useState(false);
   const [message, setMessage] = useState(location.state?.message || null);
   const [sessions, setSessions] = useState([]);
   const [thumbnails, setThumbnails] = useState({});
-  const { token } = useAuth();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(null);
   // Fetch sessions when user is logged in
@@ -29,6 +28,10 @@ const LandingPage = () => {
               withCredentials: true
             }
           );
+          if (response.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
           const data = await response.json();
           setSessions(data.sessions);
           
@@ -43,6 +46,10 @@ const LandingPage = () => {
                   withCredentials: true
                 }
               );
+              if (thumbnailResponse.status === 401) {
+                setAuthError('Session expired. Please log in again.');
+                return;
+              }
               if (thumbnailResponse.ok) {
                 const blob = await thumbnailResponse.blob();
                 const thumbnailUrl = URL.createObjectURL(blob);
@@ -100,7 +107,7 @@ const LandingPage = () => {
       setUploading(true);
       setUploadError(null);
       try {
-        const response = await fileService.uploadFile(event.target.files[0], token);
+        const response = await fileService.uploadFile(event.target.files[0], token, setAuthError);
         if (response.session_id) {
           navigate(`/viewer/${response.session_id}`);
         } else {
@@ -137,7 +144,7 @@ const LandingPage = () => {
       setUploading(true);
       setUploadError(null);
       try {
-        const response = await fileService.uploadFile(files[0], token);
+        const response = await fileService.uploadFile(files[0], token, setAuthError);
         if (response.session_id) {
           navigate(`/viewer/${response.session_id}`);
         } else {

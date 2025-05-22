@@ -1,7 +1,7 @@
 import { API_BASE_URL } from '../config/constants';
 
 export const fileService = {
-  uploadFile: async (file, token) => {
+  uploadFile: async (file, token, setAuthError) => {
     if (!file) {
       throw new Error('Please select a file');
     }
@@ -29,6 +29,11 @@ export const fileService = {
         credentials: 'include',
       });
 
+      if (response.status === 401) {
+        setAuthError && setAuthError('Session expired. Please log in again.');
+        throw new Error('Session expired. Please log in again.');
+      }
+
       const data = await response.json();
 
       if (!response.ok) {
@@ -44,7 +49,7 @@ export const fileService = {
     }
   },
 
-  getPdfBySessionId: async (sessionId, token) => {
+  getPdfBySessionId: async (sessionId, token, setAuthError) => {
     try {
       const response = await fetch(`${API_BASE_URL}/files/sessions/${sessionId}/pdf`, {
         method: 'GET',
@@ -53,9 +58,16 @@ export const fileService = {
         },
         credentials: 'include',
       });
+
+      if (response.status === 401) {
+        setAuthError && setAuthError('Session expired. Please log in again.');
+        throw new Error('Session expired. Please log in again.');
+      }
+
       if (!response.ok) {
         throw new Error('Failed to fetch PDF');
       }
+
       return await response.blob();
     } catch (error) {
       throw new Error('Error fetching PDF');

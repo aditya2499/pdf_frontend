@@ -21,7 +21,7 @@ const MainLayout = () => {
   const [pdfUrl, setPdfUrl] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
-  const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow } = useAuth();
+  const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow, setAuthError } = useAuth();
   const [chatWindows, setChatWindows] = useState([]);
   const [selectedChatWindowId, setSelectedChatWindowId] = useState(null);
 
@@ -37,6 +37,10 @@ const MainLayout = () => {
             },
             credentials: 'include',
           });
+          if (sessionRes.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
           if (!sessionRes.ok) throw new Error('Failed to fetch session info');
           const sessionData = await sessionRes.json();
           setCurrentSession(session_id);
@@ -47,7 +51,7 @@ const MainLayout = () => {
             setCurrentChatWindow(windows[0]._id);
           }
           // Fetch PDF
-          const pdfBlob = await fileService.getPdfBySessionId(session_id, token);
+          const pdfBlob = await fileService.getPdfBySessionId(session_id, token, setAuthError);
           const url = URL.createObjectURL(pdfBlob);
           setPdfUrl(url);
           setSelectedFile(null); // Clear file upload state
@@ -77,6 +81,10 @@ const MainLayout = () => {
             },
             credentials: 'include',
           });
+          if (res.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
           if (!res.ok) throw new Error('Failed to fetch messages');
           const data = await res.json();
           // Map API messages to UI format
@@ -216,7 +224,8 @@ const MainLayout = () => {
               return newMessages;
             });
             setIsStreaming(false);
-          }
+          },
+          setAuthError
         );
 
       } catch (error) {
@@ -300,6 +309,10 @@ const MainLayout = () => {
         window_type: 'basic',
       }),
     });
+    if (res.status === 401) {
+      setAuthError('Session expired. Please log in again.');
+      return;
+    }
     if (!res.ok) throw new Error('Failed to create chat window');
     return await res.json();
   };
