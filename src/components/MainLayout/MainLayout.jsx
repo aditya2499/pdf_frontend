@@ -6,6 +6,7 @@ import { chatService } from '../../services/chat.service';
 import { fileService } from '../../services/file.service';
 import './MainLayout.css';
 import { API_BASE_URL } from '../../config/constants'
+import ReactMarkdown from 'react-markdown';
 
 const MainLayout = () => {
   const location = useLocation();
@@ -267,7 +268,7 @@ const MainLayout = () => {
             {message.referencedText}
           </div>
         )}
-        {message.text && <div>{message.text}</div>}
+        {message.text && <ReactMarkdown>{message.text}</ReactMarkdown>}
         {message.isStreaming && (
           <div className="streaming-indicator">
             <span className="dot"></span>

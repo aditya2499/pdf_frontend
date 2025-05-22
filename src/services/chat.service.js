@@ -62,14 +62,15 @@ export const chatService = {
               onComplete && onComplete();
               break;
             }
-
-            const chunk = decoder.decode(value);
+            console.log("value: ", value)
+            const chunk = decoder.decode(value, { stream: true });
+            console.log("chunk: ", chunk)
             const lines = chunk.split('\n');
 
             for (const line of lines) {
               if (line.startsWith('data: ')) {
-                const data = line.slice(6); // Remove 'data: ' prefix
-                
+                let data = line.slice(6); // Remove 'data: ' prefix
+                // data+="\n"
                 if (data === '[DONE]') {
                   onComplete && onComplete();
                   continue;
