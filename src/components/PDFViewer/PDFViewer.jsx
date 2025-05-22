@@ -124,6 +124,7 @@ const PDFViewer = ({ file, onChatClick }) => {
         onZoomOut={handleZoomOut}
         onResetZoom={handleResetZoom}
       />
+      <div style={{ overflow: 'auto', width: '100%', height: '100%' }}>
       {showChat && (
         <ChatButton
           position={chatPosition}
@@ -142,12 +143,15 @@ const PDFViewer = ({ file, onChatClick }) => {
               key={`page_${index + 1}`}
               pageNumber={index + 1}
               renderTextLayer={true}
-              renderAnnotationLayer={true}
+              renderAnnotationLayer={false}
               scale={scale}
             />
           ))}
         </Document>
       </div>
+
+
+    </div>
     </div>
   );
 };
