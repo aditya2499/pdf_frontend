@@ -130,22 +130,24 @@ const PDFViewer = ({ file, onChatClick }) => {
           onClick={handleChatClick}
         />
       )}
-      <Document
-        file={pdfUrl}
-        onLoadSuccess={onDocumentLoadSuccess}
-        loading={<div className="loading">Loading PDF...</div>}
-        error={<div className="error">Error loading PDF!</div>}
-      >
-        {Array.from(new Array(numPages), (el, index) => (
-          <Page
-            key={`page_${index + 1}`}
-            pageNumber={index + 1}
-            renderTextLayer={true}
-            renderAnnotationLayer={true}
-            scale={scale}
-          />
-        ))}
-      </Document>
+      <div className="pdf-scroll-container">
+        <Document
+          file={pdfUrl}
+          onLoadSuccess={onDocumentLoadSuccess}
+          loading={<div className="loading">Loading PDF...</div>}
+          error={<div className="error">Error loading PDF!</div>}
+        >
+          {Array.from(new Array(numPages), (el, index) => (
+            <Page
+              key={`page_${index + 1}`}
+              pageNumber={index + 1}
+              renderTextLayer={true}
+              renderAnnotationLayer={true}
+              scale={scale}
+            />
+          ))}
+        </Document>
+      </div>
     </div>
   );
 };

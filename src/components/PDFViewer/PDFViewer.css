@@ -2,7 +2,7 @@
   height: 100%;
   width: 100%;
   border-radius: 8px;
-  overflow-y: auto;
+  overflow: auto; /* changed from overflow-y to allow both x and y scroll */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -51,14 +51,12 @@
 }
 
 .react-pdf__Document {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
+  display: block;
+  width: max-content;
 }
 
 .react-pdf__Page {
-  max-width: 100%;
+  max-width: flex;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   margin-bottom: 20px;
   background-color: white;
@@ -181,6 +179,7 @@
   background: white;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   border-radius: 4px;
+  width: auto;
 }
 
 /* Canvas wrapper */
@@ -189,3 +188,8 @@
   max-width: 100%;
   height: auto !important;
 } 
+
+.pdf-scroll-container {
+  display: inline-block;
+  min-width: fit-content;
+}
