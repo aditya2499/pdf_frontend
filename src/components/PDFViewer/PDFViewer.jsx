@@ -5,6 +5,9 @@ import 'react-pdf/dist/esm/Page/TextLayer.css';
 import ZoomControls from './ZoomControls/ZoomControls';
 import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
+// import "react-pdf/dist/esm/Page/AnnotationLayer.js"; 
+// import "react-pdf/dist/esm/Page/TextLayer.js";
 
 // Initialize PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
@@ -83,6 +86,16 @@ const PDFViewer = ({ file, onChatClick }) => {
     setScale(1);
   };
 
+  // function removeTextLayerOffset() {
+  //   const textLayers = document.querySelectorAll(".react-pdf__Page__textContent");
+  //     textLayers.forEach(layer => {
+  //       const { style } = layer;
+  //       style.top = "0";
+  //       style.left = "0";
+  //       style.transform = "";
+  //   });
+  // }
+
   // Handle wheel zoom with Ctrl/Cmd key
   const handleWheel = (e) => {
     if (e.ctrlKey || e.metaKey) {
@@ -145,6 +158,7 @@ const PDFViewer = ({ file, onChatClick }) => {
               renderTextLayer={true}
               renderAnnotationLayer={false}
               scale={scale}
+              // onLoadSuccess={removeTextLayerOffset}
             />
           ))}
         </Document>

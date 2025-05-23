@@ -73,8 +73,9 @@
 .react-pdf__Page__textContent span {
   user-select: text !important;
   cursor: text !important;
-  /* color: black; */
-  color: transparent;
+  /* for now showing the text layer*/
+  color: black;
+  /* color: transparent; */
 }
 
 .react-pdf__Page__textContent span::selection {
@@ -191,8 +192,11 @@
   margin: 0 auto;
   max-width: 100%;
   height: auto !important;
+  
   /* display: none; */
-  /* opacity: 0; */
+
+  /* for now not showing the canvas layer*/
+  opacity: 0;
 } 
 
 .pdf-scroll-container {
