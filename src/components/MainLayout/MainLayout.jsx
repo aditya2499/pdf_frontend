@@ -290,6 +290,7 @@ const MainLayout = () => {
   };
 
   const handleChatWindowClick = (windowId) => {
+    if (isStreaming) return; // Prevent switching while streaming
     setSelectedChatWindowId(windowId);
     setCurrentChatWindow(windowId);
   };
@@ -362,6 +363,7 @@ const MainLayout = () => {
                 key={win._id}
                 className={`tab-button${selectedChatWindowId === win._id ? ' active' : ''}`}
                 onClick={() => handleChatWindowClick(win._id)}
+                disabled={isStreaming}
                 style={{ flex: '0 0 auto' }}
               >
                 {win.name || 'Chat'}
@@ -370,6 +372,7 @@ const MainLayout = () => {
             <button
               className="tab-button add-tab"
               onClick={handleAddChatWindow}
+              disabled={isStreaming}
               aria-label="Add new chat window"
               style={{ flex: '0 0 auto', marginLeft: 8, fontSize: 20, fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}
             >
