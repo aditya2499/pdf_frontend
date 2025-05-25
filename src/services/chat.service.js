@@ -57,25 +57,91 @@ export const chatService = {
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = '';
+      let streamTimeout;
+      
       const processStream = async () => {
         try {
+          // Set a timeout for the stream
+          streamTimeout = setTimeout(() => {
+            console.warn('Stream timeout - closing connection');
+            reader.cancel();
+            onError && onError(new Error('Stream timeout'));
+          }, 300000); // 5 minute timeout
+          
           while (true) {
             const { done, value } = await reader.read();
             if (done) {
+              clearTimeout(streamTimeout);
               onComplete && onComplete();
               break;
             }
-            const chunk = decoder.decode(value, { stream: true });
-            if (chunk.startsWith('data: ')) {
-              let data = chunk.slice(6); // Remove 'data: ' prefix
-              if (data === '[DONE]') {
-                onComplete && onComplete();
-                continue;
+            
+            // Reset timeout on each chunk received
+            clearTimeout(streamTimeout);
+            streamTimeout = setTimeout(() => {
+              console.warn('Stream timeout - closing connection');
+              reader.cancel();
+              onError && onError(new Error('Stream timeout'));
+            }, 300000);
+            
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const line of lines) {
+              const trimmedLine = line.trim();
+              if (trimmedLine.startsWith('data: ')) {
+                const dataStr = trimmedLine.slice(6);
+                try {
+                  const data = JSON.parse(dataStr);              
+                  switch (data.type) {
+                      case 'content':
+                          console.log("contentdata: ", data)
+                          onMessage && onMessage({
+                              type: 'content',
+                              text: data.text
+                          });
+                          break;
+                          
+                      case 'lesson_plan':
+                          console.log("lesson_plan data: ", data)
+                          onMessage && onMessage({
+                              type: 'lesson_plan',
+                              data: data.data
+                          });
+                          break;
+                          
+                      case 'done':
+                          console.log("done data: ", data)
+                          clearTimeout(streamTimeout);
+                          onComplete && onComplete();
+                          break;
+                          
+                      case 'error':
+                          console.log("error data: ", data)
+                          clearTimeout(streamTimeout);
+                          onError && onError(new Error(data.message));
+                          break;
+                  }
+                } catch (error) {
+                  // Handle non-JSON data (backwards compatibility)
+                  if (dataStr === '[DONE]') {
+                    clearTimeout(streamTimeout);
+                    onComplete && onComplete();
+                  } else if (dataStr && dataStr !== '[ERROR]'){
+                    onMessage && onMessage({
+                      type: 'content',
+                      text: dataStr
+                    });
+                  }
+                }
               }
-              onMessage && onMessage(data);
             }
           }
         } catch (error) {
+          clearTimeout(streamTimeout);
+          console.error('Stream processing error:', error);
           onError && onError(error);
         }
       };

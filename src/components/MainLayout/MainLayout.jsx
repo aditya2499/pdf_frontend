@@ -7,6 +7,8 @@ import { fileService } from '../../services/file.service';
 import './MainLayout.css';
 import { API_BASE_URL } from '../../config/constants'
 import ReactMarkdown from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
+import remarkGfm from 'remark-gfm';
 
 const MainLayout = () => {
   const location = useLocation();
@@ -188,7 +190,20 @@ const MainLayout = () => {
           quote,
           token,
           (chunk) => {
-            accumulatedText += chunk;
+            // Fix: Extract text from chunk object instead of concatenating the whole object
+            let chunkText = '';
+            if (typeof chunk === 'string') {
+              chunkText = chunk;
+            } else if (chunk && chunk.text) {
+              chunkText = chunk.text;
+            } else if (chunk && chunk.type === 'content' && chunk.text) {
+              chunkText = chunk.text;
+            } else if (chunk && chunk.type === 'lesson_plan' && chunk.data) {
+              // Handle lesson plan - data is already formatted text
+              chunkText = chunk.data;
+            }
+            
+            accumulatedText += chunkText;
             // Update the assistant message with the accumulated text
             setMessages(prevMessages => {
               const newMessages = [...prevMessages];
@@ -266,6 +281,97 @@ const MainLayout = () => {
     }
   };
 
+  // Custom component to render messages with SVG support
+  const renderMessageContent = (text) => {
+    // Debug logging
+    console.log('Full text length:', text.length);
+    console.log('Text preview:', text.substring(0, 200) + '...');
+    console.log('Text end:', text.substring(text.length - 200));
+    
+    // Check if the text contains SVG
+    if (!text.includes('<svg')) {
+      // No SVG found, render normally
+      return (
+        <ReactMarkdown 
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeRaw]}
+        >
+          {text}
+        </ReactMarkdown>
+      );
+    }
+
+    // Simple approach: render everything with rehypeRaw which should handle SVG
+    try {
+      return (
+        <ReactMarkdown 
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeRaw]}
+        >
+          {text}
+        </ReactMarkdown>
+      );
+    } catch (error) {
+      console.error('ReactMarkdown error:', error);
+      
+      // Fallback: manual splitting approach
+      const parts = [];
+      let currentIndex = 0;
+      
+      // Find all SVG blocks
+      const svgRegex = /<svg[\s\S]*?<\/svg>/g;
+      let match;
+      
+      while ((match = svgRegex.exec(text)) !== null) {
+        // Add text before SVG if any
+        if (match.index > currentIndex) {
+          const beforeText = text.substring(currentIndex, match.index);
+          if (beforeText.trim()) {
+            parts.push(
+              <div key={`text-${parts.length}`}>
+                <ReactMarkdown 
+                  remarkPlugins={[remarkGfm]}
+                >
+                  {beforeText}
+                </ReactMarkdown>
+              </div>
+            );
+          }
+        }
+        
+        // Add SVG
+        parts.push(
+          <div 
+            key={`svg-${parts.length}`}
+            dangerouslySetInnerHTML={{ __html: match[0] }}
+            className="svg-container"
+          />
+        );
+        
+        currentIndex = svgRegex.lastIndex;
+      }
+      
+      // Add remaining text after last SVG
+      if (currentIndex < text.length) {
+        const remainingText = text.substring(currentIndex);
+        console.log('Remaining text after SVG:', remainingText.length, remainingText.substring(0, 100));
+        if (remainingText.trim()) {
+          parts.push(
+            <div key={`text-${parts.length}`}>
+              <ReactMarkdown 
+                remarkPlugins={[remarkGfm]}
+              >
+                {remainingText}
+              </ReactMarkdown>
+            </div>
+          );
+        }
+      }
+      
+      return <div className="message-content">{parts}</div>;
+    }
+  };
+
   const renderMessage = (message) => {
     return (
       <div
@@ -277,7 +383,7 @@ const MainLayout = () => {
             {message.referencedText}
           </div>
         )}
-        {message.text && <ReactMarkdown>{message.text}</ReactMarkdown>}
+        {message.text && renderMessageContent(message.text)}
         {message.isStreaming && (
           <div className="streaming-indicator">
             <span className="dot"></span>
