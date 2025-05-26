@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
@@ -11,10 +11,8 @@ import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 
 const MainLayout = () => {
-  const location = useLocation();
   const navigate = useNavigate();
   const { session_id } = useParams();
-  const [selectedFile, setSelectedFile] = useState(location.state?.file || null);
   const [selectedText, setSelectedText] = useState('');
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -56,7 +54,6 @@ const MainLayout = () => {
           const pdfBlob = await fileService.getPdfBySessionId(session_id, token, setAuthError);
           const url = URL.createObjectURL(pdfBlob);
           setPdfUrl(url);
-          setSelectedFile(null); // Clear file upload state
         } catch (err) {
           navigate('/', { replace: true });
         }
@@ -107,10 +104,10 @@ const MainLayout = () => {
   }, [selectedChatWindowId, token]);
 
   useEffect(() => {
-    if (!session_id && !location.state?.file) {
+    if (!session_id) {
       navigate('/', { replace: true });
     }
-  }, [session_id, location.state, navigate]);
+  }, [session_id, navigate]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -129,13 +126,6 @@ const MainLayout = () => {
       textarea.style.height = `${Math.min(scrollHeight, 120)}px`;
     }
   }, [inputValue]);
-
-  const handleFileChange = (event) => {
-    if (event.target.files && event.target.files[0]) {
-      setSelectedFile(event.target.files[0]);
-      setPdfUrl(null);
-    }
-  };
 
   const handleChatButtonClick = (text) => {
     setSelectedText(text);
@@ -455,7 +445,7 @@ const MainLayout = () => {
           </label>
         </div> */}
         <div className="pdf-container">
-          <PDFViewer file={selectedFile || pdfUrl} onChatClick={handleChatButtonClick} />
+          <PDFViewer file={pdfUrl} onChatClick={handleChatButtonClick} />
         </div>
       </div>
 
