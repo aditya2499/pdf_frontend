@@ -271,69 +271,6 @@ const MainLayout = () => {
     }
   };
 
-  // Custom SVG parser that converts SVG string to React elements
-  const parseSVGToReact = (svgString) => {
-    try {
-      // Create a temporary DOM element to parse the SVG
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(svgString, 'image/svg+xml');
-      const svgElement = doc.querySelector('svg');
-      
-      if (!svgElement) return null;
-
-      // Extract attributes from SVG element
-      const attributes = {};
-      for (let i = 0; i < svgElement.attributes.length; i++) {
-        const attr = svgElement.attributes[i];
-        // Convert kebab-case to camelCase for React
-        const reactAttr = attr.name.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-        attributes[reactAttr] = attr.value;
-      }
-
-      // Add React-friendly styling
-      attributes.style = {
-        maxWidth: '100%',
-        height: 'auto',
-        display: 'block',
-        margin: '10px 0'
-      };
-
-      // Convert child elements to React elements recursively
-      const convertElement = (element) => {
-        if (element.nodeType === Node.TEXT_NODE) {
-          return element.textContent;
-        }
-        
-        if (element.nodeType !== Node.ELEMENT_NODE) {
-          return null;
-        }
-
-        const tagName = element.tagName.toLowerCase();
-        const elementAttributes = {};
-        
-        // Convert attributes
-        for (let i = 0; i < element.attributes.length; i++) {
-          const attr = element.attributes[i];
-          const reactAttr = attr.name.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-          elementAttributes[reactAttr] = attr.value;
-        }
-
-        // Convert children
-        const children = Array.from(element.childNodes).map(convertElement).filter(Boolean);
-        
-        return React.createElement(tagName, elementAttributes, ...children);
-      };
-
-      // Convert all child elements
-      const children = Array.from(svgElement.childNodes).map(convertElement).filter(Boolean);
-      
-      return React.createElement('svg', attributes, ...children);
-    } catch (error) {
-      console.error('SVG parsing error:', error);
-      return null;
-    }
-  };
-
   // Custom component to render messages with SVG support
   const renderMessageContent = (text) => {
     // Check if the text contains SVG
@@ -349,72 +286,106 @@ const MainLayout = () => {
       );
     }
 
-    // Split content into text and SVG parts
-    const parts = [];
-    let currentIndex = 0;
-    
-    // Find all SVG blocks
-    const svgRegex = /<svg[\s\S]*?<\/svg>/g;
-    let match;
-    
-    while ((match = svgRegex.exec(text)) !== null) {
-      // Add text before SVG if any
-      if (match.index > currentIndex) {
-        const beforeText = text.substring(currentIndex, match.index);
-        if (beforeText.trim()) {
-          parts.push(
-            <div key={`text-${parts.length}`}>
-              <ReactMarkdown 
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeRaw]}
-              >
-                {beforeText}
-              </ReactMarkdown>
-            </div>
-          );
-        }
-      }
-      
-      // Parse and add SVG
-      const svgElement = parseSVGToReact(match[0]);
-      if (svgElement) {
-        parts.push(
-          <div key={`svg-${parts.length}`} className="svg-container">
-            {svgElement}
-          </div>
-        );
-      } else {
-        // Fallback: render as code block if parsing fails
-        parts.push(
-          <div key={`svg-fallback-${parts.length}`}>
-            <pre style={{ background: '#f5f5f5', padding: '10px', borderRadius: '4px', overflow: 'auto' }}>
-              <code>{match[0]}</code>
-            </pre>
-          </div>
-        );
-      }
-      
-      currentIndex = svgRegex.lastIndex;
-    }
-    
-    // Add remaining text after last SVG
-    if (currentIndex < text.length) {
-      const remainingText = text.substring(currentIndex);
-      if (remainingText.trim()) {
-        parts.push(
-          <div key={`text-${parts.length}`}>
-            <ReactMarkdown 
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw]}
-            >
-              {remainingText}
-            </ReactMarkdown>
-          </div>
-        );
-      }
-    }
-    
-    return <div className="message-content">{parts}</div>;
+    // For content with SVG, use a simpler approach with better real-time rendering
+    return (
+      <div className="message-content">
+        <ReactMarkdown 
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeRaw]}
+          components={{
+            // Handle SVG elements specifically
+            svg: ({ node, style, ...props }) => {
+              // Convert style string to object if needed
+              let styleObj = {
+                maxWidth: '100%', 
+                height: 'auto',
+                display: 'block',
+                margin: '10px 0'
+              };
+              
+              if (style && typeof style === 'string') {
+                // Parse CSS string to object
+                const styleEntries = style.split(';').filter(Boolean);
+                const parsedStyle = {};
+                styleEntries.forEach(entry => {
+                  const [key, value] = entry.split(':').map(s => s.trim());
+                  if (key && value) {
+                    // Convert kebab-case to camelCase
+                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+                    parsedStyle[camelKey] = value;
+                  }
+                });
+                styleObj = { ...styleObj, ...parsedStyle };
+              } else if (style && typeof style === 'object') {
+                styleObj = { ...styleObj, ...style };
+              }
+              
+              return (
+                <svg 
+                  {...props}
+                  style={styleObj}
+                />
+              );
+            },
+            // Handle other SVG child elements that might have style strings
+            rect: ({ node, style, ...props }) => {
+              let styleObj = {};
+              if (style && typeof style === 'string') {
+                const styleEntries = style.split(';').filter(Boolean);
+                styleEntries.forEach(entry => {
+                  const [key, value] = entry.split(':').map(s => s.trim());
+                  if (key && value) {
+                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+                    styleObj[camelKey] = value;
+                  }
+                });
+              } else if (style && typeof style === 'object') {
+                styleObj = style;
+              }
+              return <rect {...props} style={styleObj} />;
+            },
+            circle: ({ node, style, ...props }) => {
+              let styleObj = {};
+              if (style && typeof style === 'string') {
+                const styleEntries = style.split(';').filter(Boolean);
+                styleEntries.forEach(entry => {
+                  const [key, value] = entry.split(':').map(s => s.trim());
+                  if (key && value) {
+                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+                    styleObj[camelKey] = value;
+                  }
+                });
+              } else if (style && typeof style === 'object') {
+                styleObj = style;
+              }
+              return <circle {...props} style={styleObj} />;
+            },
+            path: ({ node, style, ...props }) => {
+              let styleObj = {};
+              if (style && typeof style === 'string') {
+                const styleEntries = style.split(';').filter(Boolean);
+                styleEntries.forEach(entry => {
+                  const [key, value] = entry.split(':').map(s => s.trim());
+                  if (key && value) {
+                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
+                    styleObj[camelKey] = value;
+                  }
+                });
+              } else if (style && typeof style === 'object') {
+                styleObj = style;
+              }
+              return <path {...props} style={styleObj} />;
+            },
+            // Ensure other elements render normally
+            p: ({ node, ...props }) => <p {...props} />,
+            pre: ({ node, ...props }) => <pre {...props} />,
+            code: ({ node, ...props }) => <code {...props} />
+          }}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+    );
   };
 
   const renderMessage = (message) => {
