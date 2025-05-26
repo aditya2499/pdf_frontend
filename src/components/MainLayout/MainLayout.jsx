@@ -24,6 +24,7 @@ const MainLayout = () => {
   const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow, setAuthError } = useAuth();
   const [chatWindows, setChatWindows] = useState([]);
   const [selectedChatWindowId, setSelectedChatWindowId] = useState(null);
+  const [svgRenderingSupported, setSvgRenderingSupported] = useState(true);
 
   // Handle loading PDF by session_id
   useEffect(() => {
@@ -271,6 +272,25 @@ const MainLayout = () => {
     }
   };
 
+  // Check browser SVG rendering capability
+  useEffect(() => {
+    // Test if browser supports our SVG rendering approach
+    const testSvgSupport = () => {
+      try {
+        // Test if rehypeRaw works properly
+        const testElement = document.createElement('div');
+        testElement.innerHTML = '<svg><rect style="fill: red;"></rect></svg>';
+        const svgEl = testElement.querySelector('svg');
+        return svgEl && svgEl.tagName === 'svg';
+      } catch (error) {
+        console.warn('SVG rendering not fully supported, using fallback');
+        return false;
+      }
+    };
+    
+    setSvgRenderingSupported(testSvgSupport());
+  }, []);
+
   // Custom component to render messages with SVG support
   const renderMessageContent = (text) => {
     // Check if the text contains SVG
@@ -286,7 +306,35 @@ const MainLayout = () => {
       );
     }
 
-    // For content with SVG, use a simpler approach with better real-time rendering
+    // If SVG rendering is not supported, use a safer fallback
+    if (!svgRenderingSupported) {
+      return (
+        <div className="message-content">
+          <ReactMarkdown 
+            remarkPlugins={[remarkGfm]}
+          >
+            {text.replace(/<svg[\s\S]*?<\/svg>/g, '`[SVG Diagram]`')}
+          </ReactMarkdown>
+          {/* Extract and display SVG separately */}
+          {text.match(/<svg[\s\S]*?<\/svg>/g)?.map((svgContent, index) => (
+            <div 
+              key={`svg-${index}`}
+              className="svg-fallback"
+              style={{
+                border: '1px solid #ddd',
+                borderRadius: '4px',
+                padding: '10px',
+                margin: '10px 0',
+                backgroundColor: '#f9f9f9'
+              }}
+              dangerouslySetInnerHTML={{ __html: svgContent }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    // For supported browsers, use the enhanced approach
     return (
       <div className="message-content">
         <ReactMarkdown 
