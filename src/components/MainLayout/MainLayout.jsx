@@ -95,6 +95,7 @@ const MainLayout = () => {
             text: msg.content,
             type: msg.role === 'user' ? 'user' : 'assistant',
             timestamp: new Date(msg.created_at).getTime(),
+            referencedText: msg.quote || null
           }));
           setMessages(mappedMessages);
         } catch (err) {
