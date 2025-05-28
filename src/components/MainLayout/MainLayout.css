@@ -401,15 +401,86 @@
 
 /* Message content wrapper */
 .message-content {
+  font-size: 1rem;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.message-content code {
+  background-color: rgba(0, 0, 0, 0.05);
+  padding: 0.2em 0.4em;
+  border-radius: 3px;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.message-content pre {
+  background-color: rgba(0, 0, 0, 0.05);
+  padding: 1em;
+  border-radius: 5px;
+  overflow-x: auto;
+}
+
+.message-content pre code {
+  background-color: transparent;
+  padding: 0;
+}
+
+/* SVG container styling */
+.svg-container {
+  margin: 1em 0;
+  padding: 1em;
+  background-color: white;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+}
+
+.svg-container svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* Math formula styles */
+.message-content .katex {
+  font-size: 1.1em;
+  line-height: 1.2;
+}
+
+.message-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.message-content .katex-html {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Ensure inline math doesn't break layout */
+.message-content .katex-inline {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
+
+/* Table styling */
+.message-content table {
+  border-collapse: collapse;
   width: 100%;
 }
 
-.message-content > div {
-  margin-bottom: 0;
+.message-content th,
+.message-content td {
+  border: 1px solid #e0e0e0;
+  padding: 0.5em;
+  text-align: left;
 }
 
-.message-content > div:not(:last-child) {
-  margin-bottom: 8px;
+.message-content th {
+  background-color: #f5f5f5;
 }
 
 /* SVG Styling for Chat Messages */

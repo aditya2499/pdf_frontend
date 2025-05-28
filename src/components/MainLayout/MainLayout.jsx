@@ -9,6 +9,9 @@ import { API_BASE_URL } from '../../config/constants'
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 
 const MainLayout = () => {
   const navigate = useNavigate();
@@ -111,12 +114,18 @@ const MainLayout = () => {
   }, [session_id, navigate]);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "auto", block: "end" });
+    }
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    // Only scroll if there are messages and it's likely a new message was added
+    if (messages.length > 0 && (isStreaming || messages[messages.length - 1]?.timestamp > Date.now() - 5000)) {
+      const timer = setTimeout(scrollToBottom, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [messages, isStreaming]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -272,6 +281,88 @@ const MainLayout = () => {
     }
   };
 
+  // SVG sanitization and validation
+  const sanitizeSVG = (svgString) => {
+    try {
+      // Basic SVG validation and fixes
+      let cleanSvg = svgString.trim();
+      
+      // Ensure SVG has proper namespace
+      if (!cleanSvg.includes('xmlns=')) {
+        cleanSvg = cleanSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      
+      // Ensure SVG has viewBox for responsiveness (if no width/height)
+      if (!cleanSvg.includes('viewBox=') && !cleanSvg.includes('width=') && !cleanSvg.includes('height=')) {
+        cleanSvg = cleanSvg.replace('<svg', '<svg viewBox="0 0 400 300"');
+      }
+      
+      // Fix incomplete or malformed defs/marker sections
+      if (cleanSvg.includes('<defs>') && !cleanSvg.includes('</defs>')) {
+        // If defs is incomplete, remove the entire defs section
+        cleanSvg = cleanSvg.replace(/<defs>[\s\S]*?$/g, '');
+      }
+      
+      if (cleanSvg.includes('<marker') && !cleanSvg.includes('</marker>')) {
+        // If marker is incomplete, remove incomplete marker definitions
+        cleanSvg = cleanSvg.replace(/<marker[^>]*>[\s\S]*?$/g, '');
+      }
+      
+      // Remove any incomplete tags at the end
+      cleanSvg = cleanSvg.replace(/<[^>]*$/g, '');
+      
+      // Ensure SVG ends properly
+      if (!cleanSvg.endsWith('</svg>')) {
+        cleanSvg += '</svg>';
+      }
+      
+      // Fix self-closing tags that are missing the slash
+      cleanSvg = cleanSvg.replace(/<(rect|circle|ellipse|line|path|polygon|polyline)([^>]*?)(?<!\/)>/g, '<$1$2/>');
+      
+      // Fix any double slashes that might have been created
+      cleanSvg = cleanSvg.replace(/\/\/>/g, '/>');
+      
+      // Remove any potential script tags for security
+      cleanSvg = cleanSvg.replace(/<script[\s\S]*?<\/script>/gi, '');
+      
+      // Fix common attribute issues (but keep them as strings for HTML compatibility)
+      // Don't convert to camelCase as it might break HTML parsing
+      
+      // Test if the cleaned SVG is valid
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(cleanSvg, 'image/svg+xml');
+      const parseError = doc.querySelector('parsererror');
+      
+      if (parseError) {
+        console.warn('SVG parsing error:', parseError.textContent);
+        console.warn('Problematic SVG:', cleanSvg.substring(0, 300) + '...');
+        
+        // Try a more aggressive cleanup - remove complex elements
+        let simplifiedSvg = cleanSvg;
+        simplifiedSvg = simplifiedSvg.replace(/<defs>[\s\S]*?<\/defs>/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/<marker[\s\S]*?<\/marker>/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/marker-end="[^"]*"/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/marker-start="[^"]*"/g, '');
+        
+        // Test simplified version
+        const simplifiedDoc = parser.parseFromString(simplifiedSvg, 'image/svg+xml');
+        const simplifiedError = simplifiedDoc.querySelector('parsererror');
+        
+        if (!simplifiedError) {
+          console.log('Using simplified SVG without markers/defs');
+          return simplifiedSvg;
+        }
+        
+        return null;
+      }
+      
+      return cleanSvg;
+    } catch (error) {
+      console.error('SVG sanitization error:', error);
+      return null;
+    }
+  };
+
   // Check browser SVG rendering capability
   useEffect(() => {
     // Test if browser supports our SVG rendering approach
@@ -279,7 +370,7 @@ const MainLayout = () => {
       try {
         // Test if rehypeRaw works properly
         const testElement = document.createElement('div');
-        testElement.innerHTML = '<svg><rect style="fill: red;"></rect></svg>';
+        testElement.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill: red;"></rect></svg>';
         const svgEl = testElement.querySelector('svg');
         return svgEl && svgEl.tagName === 'svg';
       } catch (error) {
@@ -293,146 +384,84 @@ const MainLayout = () => {
 
   // Custom component to render messages with SVG support
   const renderMessageContent = (text) => {
-    // Check if the text contains SVG
-    if (!text.includes('<svg')) {
-      // No SVG found, render normally
-      return (
-        <ReactMarkdown 
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeRaw]}
-        >
-          {text}
-        </ReactMarkdown>
-      );
+    // Helper function to fix math formulas
+    const fixMathFormulas = (text) => {
+      return text
+        .replace(/\\\((.*?)\\\)/g, '$$$1$$') // Convert \( \) to $ $
+        .replace(/\\\[(.*?)\\\]/g, '$$$$1$$'); // Convert \[ \] to $$ $$
+    };
+
+    // If SVG is present, split and render separately
+    if (text.includes('<svg')) {
+      const parts = [];
+      let lastIndex = 0;
+      const svgRegex = /<svg[\s\S]*?<\/svg>/g;
+      let match;
+      let key = 0;
+
+      // Reset regex lastIndex to ensure it starts from beginning
+      svgRegex.lastIndex = 0;
+
+      while ((match = svgRegex.exec(text)) !== null) {
+        // Text before SVG
+        if (match.index > lastIndex) {
+          const beforeText = text.slice(lastIndex, match.index);
+          if (beforeText.trim()) {
+            parts.push(
+              <ReactMarkdown
+                key={`md-${key++}`}
+                remarkPlugins={[remarkGfm, remarkMath]}
+                rehypePlugins={[rehypeKatex]}
+              >
+                {fixMathFormulas(beforeText)}
+              </ReactMarkdown>
+            );
+          }
+        }
+        // SVG itself
+        parts.push(
+          <div
+            key={`svg-${key++}`}
+            className="svg-container"
+            dangerouslySetInnerHTML={{ __html: match[0] }}
+          />
+        );
+        lastIndex = svgRegex.lastIndex;
+      }
+      
+      // Text after last SVG - this is the important part
+      if (lastIndex < text.length) {
+        let afterText = text.slice(lastIndex).trim();
+        
+        // Fix: Remove any stray markdown artifacts at the beginning
+        if (afterText.startsWith('```')) {
+          // Remove the opening ``` and any following whitespace/newlines
+          afterText = afterText.replace(/^```\s*\n?/, '').trim();
+        }
+        
+        if (afterText) {
+          parts.push(
+            <ReactMarkdown
+              key={`md-${key++}`}
+              remarkPlugins={[remarkGfm, remarkMath]}
+              rehypePlugins={[rehypeKatex]}
+            >
+              {fixMathFormulas(afterText)}
+            </ReactMarkdown>
+          );
+        }
+      }
+      return <div className="message-content">{parts}</div>;
     }
 
-    // If SVG rendering is not supported, use a safer fallback
-    if (!svgRenderingSupported) {
-      return (
-        <div className="message-content">
-          <ReactMarkdown 
-            remarkPlugins={[remarkGfm]}
-          >
-            {text.replace(/<svg[\s\S]*?<\/svg>/g, '`[SVG Diagram]`')}
-          </ReactMarkdown>
-          {/* Extract and display SVG separately */}
-          {text.match(/<svg[\s\S]*?<\/svg>/g)?.map((svgContent, index) => (
-            <div 
-              key={`svg-${index}`}
-              className="svg-fallback"
-              style={{
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-                padding: '10px',
-                margin: '10px 0',
-                backgroundColor: '#f9f9f9'
-              }}
-              dangerouslySetInnerHTML={{ __html: svgContent }}
-            />
-          ))}
-        </div>
-      );
-    }
-
-    // For supported browsers, use the enhanced approach
+    // No SVG, render as markdown
     return (
-      <div className="message-content">
-        <ReactMarkdown 
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeRaw]}
-          components={{
-            // Handle SVG elements specifically
-            svg: ({ node, style, ...props }) => {
-              // Convert style string to object if needed
-              let styleObj = {
-                maxWidth: '100%', 
-                height: 'auto',
-                display: 'block',
-                margin: '10px 0'
-              };
-              
-              if (style && typeof style === 'string') {
-                // Parse CSS string to object
-                const styleEntries = style.split(';').filter(Boolean);
-                const parsedStyle = {};
-                styleEntries.forEach(entry => {
-                  const [key, value] = entry.split(':').map(s => s.trim());
-                  if (key && value) {
-                    // Convert kebab-case to camelCase
-                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-                    parsedStyle[camelKey] = value;
-                  }
-                });
-                styleObj = { ...styleObj, ...parsedStyle };
-              } else if (style && typeof style === 'object') {
-                styleObj = { ...styleObj, ...style };
-              }
-              
-              return (
-                <svg 
-                  {...props}
-                  style={styleObj}
-                />
-              );
-            },
-            // Handle other SVG child elements that might have style strings
-            rect: ({ node, style, ...props }) => {
-              let styleObj = {};
-              if (style && typeof style === 'string') {
-                const styleEntries = style.split(';').filter(Boolean);
-                styleEntries.forEach(entry => {
-                  const [key, value] = entry.split(':').map(s => s.trim());
-                  if (key && value) {
-                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-                    styleObj[camelKey] = value;
-                  }
-                });
-              } else if (style && typeof style === 'object') {
-                styleObj = style;
-              }
-              return <rect {...props} style={styleObj} />;
-            },
-            circle: ({ node, style, ...props }) => {
-              let styleObj = {};
-              if (style && typeof style === 'string') {
-                const styleEntries = style.split(';').filter(Boolean);
-                styleEntries.forEach(entry => {
-                  const [key, value] = entry.split(':').map(s => s.trim());
-                  if (key && value) {
-                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-                    styleObj[camelKey] = value;
-                  }
-                });
-              } else if (style && typeof style === 'object') {
-                styleObj = style;
-              }
-              return <circle {...props} style={styleObj} />;
-            },
-            path: ({ node, style, ...props }) => {
-              let styleObj = {};
-              if (style && typeof style === 'string') {
-                const styleEntries = style.split(';').filter(Boolean);
-                styleEntries.forEach(entry => {
-                  const [key, value] = entry.split(':').map(s => s.trim());
-                  if (key && value) {
-                    const camelKey = key.replace(/-([a-z])/g, (g) => g[1].toUpperCase());
-                    styleObj[camelKey] = value;
-                  }
-                });
-              } else if (style && typeof style === 'object') {
-                styleObj = style;
-              }
-              return <path {...props} style={styleObj} />;
-            },
-            // Ensure other elements render normally
-            p: ({ node, ...props }) => <p {...props} />,
-            pre: ({ node, ...props }) => <pre {...props} />,
-            code: ({ node, ...props }) => <code {...props} />
-          }}
-        >
-          {text}
-        </ReactMarkdown>
-      </div>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+      >
+        {fixMathFormulas(text)}
+      </ReactMarkdown>
     );
   };
 
