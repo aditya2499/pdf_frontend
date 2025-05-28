@@ -2,196 +2,181 @@ import React, { useEffect, useState, useRef } from "react";
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
-import { useAuth } from '../../context/AuthContext';
-import { fileService } from '../../services/file.service';
-import { chatService } from '../../services/chat.service';
-import ZoomControls from './ZoomControls/ZoomControls';
-import ChatButton from './ChatButton/ChatButton';
 import './PDFViewer.css';
 
-// Initialize PDF.js worker
+// Set worker source
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
 
 const PDFViewer = ({ file, onChatClick }) => {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [selectedText, setSelectedText] = useState("");
-  const [showChat, setShowChat] = useState(false);
-  const [chatPosition, setChatPosition] = useState({ x: 0, y: 0 });
+  const [showSelectionOverlay, setShowSelectionOverlay] = useState(false);
+  const [overlayPosition, setOverlayPosition] = useState({ x: 0, y: 0 });
   const [numPages, setNumPages] = useState(null);
-  const [scale, setScale] = useState(1);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [scale, setScale] = useState(1.2);
   const pdfContainerRef = useRef(null);
-  const uploadInProgressRef = useRef(false);
-  const { token, setCurrentSession, sessionId, setCurrentChatWindow, chatWindowId } = useAuth();
+  const selectionTimeoutRef = useRef(null);
 
   useEffect(() => {
-    const uploadFile = async () => {
-      if (!file || uploadInProgressRef.current) {
-        return;
-      }
-
-      uploadInProgressRef.current = true;
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        // First upload the file and get the server response
-        const response = await fileService.uploadFile(file, token);
-        console.log('File Upload Response:', response);
-        
-        // Store the sessionId if present
-        if (response.session_id) {
-          setCurrentSession(response.session_id);
-          
-          // Create a new chat window
-          try {
-            const chatWindow = await chatService.createChatWindow(response.session_id, token);
-            console.log('Chat Window Created:', chatWindow);
-            setCurrentChatWindow(chatWindow._id);
-          } catch (chatError) {
-            console.error('Failed to create chat window:', chatError);
-            // Don't throw here as we still want to show the PDF
-          }
-        }
-
-        // After successful upload, create the URL for preview
-        const url = URL.createObjectURL(file);
-        setPdfUrl(url);
-
-        return () => {
-          URL.revokeObjectURL(url);
-        };
-      } catch (err) {
-        setError(err.message);
-        setPdfUrl(null);
-      } finally {
-        setIsLoading(false);
-        uploadInProgressRef.current = false;
-      }
-    };
-
-    uploadFile();
+    if (!file) {
+      setPdfUrl(null);
+      return;
+    }
+    // If file is a File or Blob, create an object URL
+    if (file instanceof File || file instanceof Blob) {
+      const url = URL.createObjectURL(file);
+      setPdfUrl(url);
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    } else if (typeof file === 'string') {
+      setPdfUrl(file);
+    } else {
+      setPdfUrl(null);
+    }
   }, [file]);
 
-  const handleTextSelection = (event) => {
-    const selection = window.getSelection();
-    const text = selection.toString().trim();
+  // Handle text selection
+  const handleTextSelection = () => {
+    if (selectionTimeoutRef.current) {
+      clearTimeout(selectionTimeoutRef.current);
+    }
 
-    if (text) {
-      const range = selection.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
-      const containerRect = pdfContainerRef.current.getBoundingClientRect();
-      const scrollTop = pdfContainerRef.current.scrollTop;
+    selectionTimeoutRef.current = setTimeout(() => {
+      const selection = window.getSelection();
+      const text = selection.toString().trim();
 
-      // Calculate position for the chat button, accounting for scroll position
-      const x = rect.left - containerRect.left + (rect.width / 2);
-      const y = rect.top - containerRect.top + scrollTop - 30; // 30px above the selection
+      if (text && text.length > 0) {
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        const containerRect = pdfContainerRef.current?.getBoundingClientRect();
 
-      setSelectedText(text);
-      setChatPosition({ x, y });
-      setShowChat(true);
-    } else {
-      setShowChat(false);
+        if (containerRect) {
+          const x = rect.left - containerRect.left + (rect.width / 2);
+          const y = rect.top - containerRect.top - 60;
+
+          setSelectedText(text);
+          setOverlayPosition({ x, y });
+          setShowSelectionOverlay(true);
+        }
+      } else {
+        setShowSelectionOverlay(false);
+        setSelectedText("");
+      }
+    }, 100);
+  };
+
+  // Handle clicking outside to close overlay
+  const handleClickOutside = (event) => {
+    if (showSelectionOverlay && !event.target.closest('.selection-overlay')) {
+      setShowSelectionOverlay(false);
+      setSelectedText("");
+      window.getSelection().removeAllRanges();
     }
   };
 
-  const handleChatClick = () => {
-    if (onChatClick && chatWindowId) {
+  useEffect(() => {
+    document.addEventListener('mouseup', handleTextSelection);
+    document.addEventListener('click', handleClickOutside);
+    
+    return () => {
+      document.removeEventListener('mouseup', handleTextSelection);
+      document.removeEventListener('click', handleClickOutside);
+      if (selectionTimeoutRef.current) {
+        clearTimeout(selectionTimeoutRef.current);
+      }
+    };
+  }, [showSelectionOverlay]);
+
+  const handleExplain = () => {
+    if (onChatClick && selectedText) {
       onChatClick(selectedText);
+      setShowSelectionOverlay(false);
+      setSelectedText("");
+      window.getSelection().removeAllRanges();
     }
-    setShowChat(false);
-  };
-
-  const onDocumentLoadSuccess = ({ numPages }) => {
-    setNumPages(numPages);
   };
 
   const handleZoomIn = () => {
-    setScale(prevScale => Math.min(prevScale + 0.1, 3)); // Max zoom 300%
+    setScale(prevScale => Math.min(prevScale + 0.1, 3));
   };
 
   const handleZoomOut = () => {
-    setScale(prevScale => Math.max(prevScale - 0.1, 0.5)); // Min zoom 50%
+    setScale(prevScale => Math.max(prevScale - 0.1, 0.5));
   };
 
   const handleResetZoom = () => {
-    setScale(1);
+    setScale(1.2);
   };
-
-  // Handle wheel zoom with Ctrl/Cmd key
-  const handleWheel = (e) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const delta = e.deltaY * -0.01;
-      setScale(prevScale => {
-        const newScale = prevScale + delta;
-        return Math.min(Math.max(newScale, 0.5), 3);
-      });
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="pdf-placeholder">
-        <p>Uploading document...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="pdf-placeholder error">
-        <p>{error}</p>
-      </div>
-    );
-  }
 
   if (!file || !pdfUrl) {
     return (
       <div className="pdf-placeholder">
-        <p>Awaiting document upload...</p>
+        <p>Awaiting document...</p>
       </div>
     );
   }
 
   return (
-    <div 
-      className="pdf-viewer" 
-      ref={pdfContainerRef}
-      onMouseUp={handleTextSelection}
-      onWheel={handleWheel}
-    >
-      <ZoomControls
-        scale={scale}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        onResetZoom={handleResetZoom}
-      />
-      
-      {showChat && (
-        <ChatButton
-          position={chatPosition}
-          onClick={handleChatClick}
-        />
-      )}
+    <div className="pdf-viewer" ref={pdfContainerRef}>
+      {/* Zoom Controls */}
+      <div className="zoom-controls">
+        <button className="zoom-button" onClick={handleZoomOut} title="Zoom Out">
+          −
+        </button>
+        <span className="zoom-level">{Math.round(scale * 100)}%</span>
+        <button className="zoom-button" onClick={handleZoomIn} title="Zoom In">
+          +
+        </button>
+        <button className="zoom-button" onClick={handleResetZoom} title="Reset Zoom">
+          ⌂
+        </button>
+      </div>
 
-      <Document
-        file={pdfUrl}
-        onLoadSuccess={onDocumentLoadSuccess}
-        loading={<div className="loading">Loading PDF...</div>}
-        error={<div className="error">Error loading PDF!</div>}
-      >
-        {Array.from(new Array(numPages), (el, index) => (
-          <Page
-            key={`page_${index + 1}`}
-            pageNumber={index + 1}
-            renderTextLayer={true}
-            renderAnnotationLayer={true}
-            scale={scale}
-          />
-        ))}
-      </Document>
+      {/* PDF Document */}
+      <div className="pdf-scroll-container">
+        <Document
+          file={pdfUrl}
+          onLoadSuccess={(pdf) => {
+            setNumPages(pdf.numPages);
+          }}
+        >
+          {Array.from(new Array(numPages), (_, index) => (
+            <Page
+              key={`page_${index + 1}`}
+              pageNumber={index + 1}
+              scale={scale}
+            />
+          ))}
+        </Document>
+      </div>
+
+      {/* Text Selection Overlay */}
+      {showSelectionOverlay && (
+        <div 
+          className="selection-overlay"
+          style={{
+            position: 'absolute',
+            left: `${overlayPosition.x}px`,
+            top: `${overlayPosition.y}px`,
+            transform: 'translateX(-50%)',
+            zIndex: 1000,
+          }}
+        >
+          <div className="selection-actions">
+            <button 
+              className="action-btn primary"
+              onClick={handleExplain}
+              title="Ask questions about this text"
+            >
+              ❓ Ask
+            </button>
+            <div className="selection-indicator">
+              <div className="selection-arrow"></div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

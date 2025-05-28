@@ -2,13 +2,81 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import './LandingPage.css';
-
+import { API_BASE_URL } from '../../config/constants';
+import { fileService } from '../../services/file.service';
+// import { useAuth } from '../../context/AuthContext';
 const LandingPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userInfo } = useAuth();
+  const { userInfo, token, setAuthError } = useAuth();
   const [isDragging, setIsDragging] = useState(false);
   const [message, setMessage] = useState(location.state?.message || null);
+  const [sessions, setSessions] = useState([]);
+  const [thumbnails, setThumbnails] = useState({});
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
+  // Fetch sessions when user is logged in
+  useEffect(() => {
+    const fetchSessions = async () => {
+      if (userInfo) {
+        try {
+          const response = await fetch(`${API_BASE_URL}/files/sessions`,
+            {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+              },
+              withCredentials: true
+            }
+          );
+          if (response.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
+          const data = await response.json();
+          setSessions(data.sessions);
+          
+          // Fetch thumbnails for each session
+          data.sessions.forEach(async (session) => {
+            try {
+              const thumbnailResponse = await fetch(`${API_BASE_URL}/files/sessions/${session.session_id}/thumbnail`,
+                {
+                  headers: {
+                    'Authorization': `Bearer ${token}`,
+                  },
+                  withCredentials: true
+                }
+              );
+              if (thumbnailResponse.status === 401) {
+                setAuthError('Session expired. Please log in again.');
+                return;
+              }
+              if (thumbnailResponse.ok) {
+                const blob = await thumbnailResponse.blob();
+                const thumbnailUrl = URL.createObjectURL(blob);
+                setThumbnails(prev => ({
+                  ...prev,
+                  [session.session_id]: thumbnailUrl
+                }));
+              }
+            } catch (error) {
+              console.error('Error fetching thumbnail:', error);
+            }
+          });
+        } catch (error) {
+          console.error('Error fetching sessions:', error);
+        }
+      }
+    };
+
+    fetchSessions();
+  }, [userInfo]);
+
+  // Clear thumbnails URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      Object.values(thumbnails).forEach(url => URL.revokeObjectURL(url));
+    };
+  }, []);
 
   // Clear message when user logs in
   useEffect(() => {
@@ -31,12 +99,25 @@ const LandingPage = () => {
     }
   }, [message]);
 
-  const handleFileChange = (event) => {
+  const handleFileChange = async (event) => {
     if (!userInfo) {
       return; // Don't proceed if user is not logged in
     }
     if (event.target.files && event.target.files[0]) {
-      navigate('/viewer', { state: { file: event.target.files[0] } });
+      setUploading(true);
+      setUploadError(null);
+      try {
+        const response = await fileService.uploadFile(event.target.files[0], token, setAuthError);
+        if (response.session_id) {
+          navigate(`/viewer/${response.session_id}`);
+        } else {
+          setUploadError('Failed to get session ID from server.');
+        }
+      } catch (err) {
+        setUploadError(err.message || 'Failed to upload file.');
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
@@ -52,7 +133,7 @@ const LandingPage = () => {
     setIsDragging(false);
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = async (e) => {
     e.preventDefault();
     setIsDragging(false);
     if (!userInfo) {
@@ -60,7 +141,20 @@ const LandingPage = () => {
     }
     const files = e.dataTransfer.files;
     if (files && files[0]) {
-      navigate('/viewer', { state: { file: files[0] } });
+      setUploading(true);
+      setUploadError(null);
+      try {
+        const response = await fileService.uploadFile(files[0], token, setAuthError);
+        if (response.session_id) {
+          navigate(`/viewer/${response.session_id}`);
+        } else {
+          setUploadError('Failed to get session ID from server.');
+        }
+      } catch (err) {
+        setUploadError(err.message || 'Failed to upload file.');
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
@@ -89,9 +183,11 @@ const LandingPage = () => {
                     accept="application/pdf"
                     onChange={handleFileChange}
                     className="hidden"
+                    disabled={uploading}
                   />
-                  Choose a file
+                  {uploading ? 'Uploading...' : 'Choose a file'}
                 </label>
+                {uploadError && <div className="upload-error">{uploadError}</div>}
               </>
             ) : (
               <>
@@ -101,6 +197,33 @@ const LandingPage = () => {
             )}
           </div>
         </div>
+
+        {userInfo && sessions.length > 0 && (
+          <div className="sessions-grid">
+            <h2>Your Past Sessions</h2>
+            <div className="sessions-container">
+              {sessions.map((session) => (
+                <div 
+                  key={session.session_id} 
+                  className="session-card"
+                  onClick={() => navigate(`/viewer/${session.session_id}`)}
+                >
+                  {thumbnails[session.session_id] && (
+                    <img 
+                      src={thumbnails[session.session_id]} 
+                      alt="Session thumbnail" 
+                      className="session-thumbnail"
+                    />
+                  )}
+                  <div className="session-info">
+                    <p>{session.pdf_file_name}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {message && (
           <div className="message-banner">
             {message}

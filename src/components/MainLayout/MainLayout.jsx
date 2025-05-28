@@ -1,37 +1,131 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import PDFViewer from '../PDFViewer/PDFViewer';
 import { useAuth } from '../../context/AuthContext';
 import { chatService } from '../../services/chat.service';
-import { streamService } from '../../services/stream.service';
+import { fileService } from '../../services/file.service';
 import './MainLayout.css';
+import { API_BASE_URL } from '../../config/constants'
+import ReactMarkdown from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 
 const MainLayout = () => {
-  const location = useLocation();
   const navigate = useNavigate();
-  const [selectedFile, setSelectedFile] = useState(location.state?.file || null);
+  const { session_id } = useParams();
   const [selectedText, setSelectedText] = useState('');
   const [showSelectedText, setShowSelectedText] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState(null);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
-  const { token, sessionId, chatWindowId } = useAuth();
+  const { token, sessionId, chatWindowId, setCurrentSession, setCurrentChatWindow, setAuthError } = useAuth();
+  const [chatWindows, setChatWindows] = useState([]);
+  const [selectedChatWindowId, setSelectedChatWindowId] = useState(null);
+  const [svgRenderingSupported, setSvgRenderingSupported] = useState(true);
+
+  // Handle loading PDF by session_id
+  useEffect(() => {
+    const fetchSessionAndPdf = async () => {
+      if (session_id) {
+        try {
+          // Fetch session info
+          const sessionRes = await fetch(`${API_BASE_URL}/files/sessions/${session_id}`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+            credentials: 'include',
+          });
+          if (sessionRes.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
+          if (!sessionRes.ok) throw new Error('Failed to fetch session info');
+          const sessionData = await sessionRes.json();
+          setCurrentSession(session_id);
+          const windows = sessionData.session?.chat_windows || [];
+          setChatWindows(windows);
+          if (windows.length > 0) {
+            setSelectedChatWindowId(windows[0]._id);
+            setCurrentChatWindow(windows[0]._id);
+          }
+          // Fetch PDF
+          const pdfBlob = await fileService.getPdfBySessionId(session_id, token, setAuthError);
+          const url = URL.createObjectURL(pdfBlob);
+          setPdfUrl(url);
+        } catch (err) {
+          navigate('/', { replace: true });
+        }
+      } else {
+        setPdfUrl(null);
+      }
+    };
+    fetchSessionAndPdf();
+    // Cleanup blob URL on unmount
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    };
+    // eslint-disable-next-line
+  }, [session_id, token]);
+
+  // Fetch messages for selected chat window
+  useEffect(() => {
+    const fetchMessages = async () => {
+      if (selectedChatWindowId) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/files/windows/${selectedChatWindowId}/messages`, {
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+            credentials: 'include',
+          });
+          if (res.status === 401) {
+            setAuthError('Session expired. Please log in again.');
+            return;
+          }
+          if (!res.ok) throw new Error('Failed to fetch messages');
+          const data = await res.json();
+          // Map API messages to UI format
+          const mappedMessages = (data.messages || []).map(msg => ({
+            text: msg.content,
+            type: msg.role === 'user' ? 'user' : 'assistant',
+            timestamp: new Date(msg.created_at).getTime(),
+          }));
+          setMessages(mappedMessages);
+        } catch (err) {
+          setMessages([{ text: 'Failed to load messages.', type: 'assistant', isError: true, timestamp: Date.now() }]);
+        }
+      } else {
+        setMessages([]);
+      }
+    };
+    fetchMessages();
+  }, [selectedChatWindowId, token]);
 
   useEffect(() => {
-    if (!location.state?.file) {
+    if (!session_id) {
       navigate('/', { replace: true });
     }
-  }, [location.state, navigate]);
+  }, [session_id, navigate]);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "auto", block: "end" });
+    }
   };
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    // Only scroll if there are messages and it's likely a new message was added
+    if (messages.length > 0 && (isStreaming || messages[messages.length - 1]?.timestamp > Date.now() - 5000)) {
+      const timer = setTimeout(scrollToBottom, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [messages, isStreaming]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -42,12 +136,6 @@ const MainLayout = () => {
       textarea.style.height = `${Math.min(scrollHeight, 120)}px`;
     }
   }, [inputValue]);
-
-  const handleFileChange = (event) => {
-    if (event.target.files && event.target.files[0]) {
-      setSelectedFile(event.target.files[0]);
-    }
-  };
 
   const handleChatButtonClick = (text) => {
     setSelectedText(text);
@@ -93,22 +181,29 @@ const MainLayout = () => {
       }
 
       try {
-        // Send message to API
-        const response = await chatService.sendMessage(
+        // Send message and handle streaming response
+        let accumulatedText = "";
+        await chatService.sendMessage(
           sessionId,
           chatWindowId,
           inputValue,
           quote,
-          token
-        );
-
-        // Start streaming the assistant's response
-        let accumulatedText = "";
-        const cleanup = streamService.streamMessage(
-          response.message['_id'],
           token,
           (chunk) => {
-            accumulatedText += chunk;
+            // Fix: Extract text from chunk object instead of concatenating the whole object
+            let chunkText = '';
+            if (typeof chunk === 'string') {
+              chunkText = chunk;
+            } else if (chunk && chunk.text) {
+              chunkText = chunk.text;
+            } else if (chunk && chunk.type === 'content' && chunk.text) {
+              chunkText = chunk.text;
+            } else if (chunk && chunk.type === 'lesson_plan' && chunk.data) {
+              // Handle lesson plan - data is already formatted text
+              chunkText = chunk.data;
+            }
+            
+            accumulatedText += chunkText;
             // Update the assistant message with the accumulated text
             setMessages(prevMessages => {
               const newMessages = [...prevMessages];
@@ -120,7 +215,7 @@ const MainLayout = () => {
             });
           },
           (error) => {
-            console.error('Streaming error:', error);
+            console.error('Error:', error);
             setMessages(prevMessages => {
               const newMessages = [...prevMessages];
               const lastMessage = newMessages[newMessages.length - 1];
@@ -144,11 +239,10 @@ const MainLayout = () => {
               return newMessages;
             });
             setIsStreaming(false);
-          }
+          },
+          setAuthError
         );
 
-        // Cleanup streaming when component unmounts or on error
-        return () => cleanup();
       } catch (error) {
         console.error('Error sending message:', error);
         // Update the temporary assistant message with the error
@@ -187,10 +281,194 @@ const MainLayout = () => {
     }
   };
 
+  // SVG sanitization and validation
+  const sanitizeSVG = (svgString) => {
+    try {
+      // Basic SVG validation and fixes
+      let cleanSvg = svgString.trim();
+      
+      // Ensure SVG has proper namespace
+      if (!cleanSvg.includes('xmlns=')) {
+        cleanSvg = cleanSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      
+      // Ensure SVG has viewBox for responsiveness (if no width/height)
+      if (!cleanSvg.includes('viewBox=') && !cleanSvg.includes('width=') && !cleanSvg.includes('height=')) {
+        cleanSvg = cleanSvg.replace('<svg', '<svg viewBox="0 0 400 300"');
+      }
+      
+      // Fix incomplete or malformed defs/marker sections
+      if (cleanSvg.includes('<defs>') && !cleanSvg.includes('</defs>')) {
+        // If defs is incomplete, remove the entire defs section
+        cleanSvg = cleanSvg.replace(/<defs>[\s\S]*?$/g, '');
+      }
+      
+      if (cleanSvg.includes('<marker') && !cleanSvg.includes('</marker>')) {
+        // If marker is incomplete, remove incomplete marker definitions
+        cleanSvg = cleanSvg.replace(/<marker[^>]*>[\s\S]*?$/g, '');
+      }
+      
+      // Remove any incomplete tags at the end
+      cleanSvg = cleanSvg.replace(/<[^>]*$/g, '');
+      
+      // Ensure SVG ends properly
+      if (!cleanSvg.endsWith('</svg>')) {
+        cleanSvg += '</svg>';
+      }
+      
+      // Fix self-closing tags that are missing the slash
+      cleanSvg = cleanSvg.replace(/<(rect|circle|ellipse|line|path|polygon|polyline)([^>]*?)(?<!\/)>/g, '<$1$2/>');
+      
+      // Fix any double slashes that might have been created
+      cleanSvg = cleanSvg.replace(/\/\/>/g, '/>');
+      
+      // Remove any potential script tags for security
+      cleanSvg = cleanSvg.replace(/<script[\s\S]*?<\/script>/gi, '');
+      
+      // Fix common attribute issues (but keep them as strings for HTML compatibility)
+      // Don't convert to camelCase as it might break HTML parsing
+      
+      // Test if the cleaned SVG is valid
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(cleanSvg, 'image/svg+xml');
+      const parseError = doc.querySelector('parsererror');
+      
+      if (parseError) {
+        console.warn('SVG parsing error:', parseError.textContent);
+        console.warn('Problematic SVG:', cleanSvg.substring(0, 300) + '...');
+        
+        // Try a more aggressive cleanup - remove complex elements
+        let simplifiedSvg = cleanSvg;
+        simplifiedSvg = simplifiedSvg.replace(/<defs>[\s\S]*?<\/defs>/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/<marker[\s\S]*?<\/marker>/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/marker-end="[^"]*"/g, '');
+        simplifiedSvg = simplifiedSvg.replace(/marker-start="[^"]*"/g, '');
+        
+        // Test simplified version
+        const simplifiedDoc = parser.parseFromString(simplifiedSvg, 'image/svg+xml');
+        const simplifiedError = simplifiedDoc.querySelector('parsererror');
+        
+        if (!simplifiedError) {
+          console.log('Using simplified SVG without markers/defs');
+          return simplifiedSvg;
+        }
+        
+        return null;
+      }
+      
+      return cleanSvg;
+    } catch (error) {
+      console.error('SVG sanitization error:', error);
+      return null;
+    }
+  };
+
+  // Check browser SVG rendering capability
+  useEffect(() => {
+    // Test if browser supports our SVG rendering approach
+    const testSvgSupport = () => {
+      try {
+        // Test if rehypeRaw works properly
+        const testElement = document.createElement('div');
+        testElement.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill: red;"></rect></svg>';
+        const svgEl = testElement.querySelector('svg');
+        return svgEl && svgEl.tagName === 'svg';
+      } catch (error) {
+        console.warn('SVG rendering not fully supported, using fallback');
+        return false;
+      }
+    };
+    
+    setSvgRenderingSupported(testSvgSupport());
+  }, []);
+
+  // Custom component to render messages with SVG support
+  const renderMessageContent = (text) => {
+    // Helper function to fix math formulas
+    const fixMathFormulas = (text) => {
+      return text
+        .replace(/\\\((.*?)\\\)/g, '$$$1$$') // Convert \( \) to $ $
+        .replace(/\\\[(.*?)\\\]/g, '$$$$1$$'); // Convert \[ \] to $$ $$
+    };
+
+    // If SVG is present, split and render separately
+    if (text.includes('<svg')) {
+      const parts = [];
+      let lastIndex = 0;
+      const svgRegex = /<svg[\s\S]*?<\/svg>/g;
+      let match;
+      let key = 0;
+
+      // Reset regex lastIndex to ensure it starts from beginning
+      svgRegex.lastIndex = 0;
+
+      while ((match = svgRegex.exec(text)) !== null) {
+        // Text before SVG
+        if (match.index > lastIndex) {
+          const beforeText = text.slice(lastIndex, match.index);
+          if (beforeText.trim()) {
+            parts.push(
+              <ReactMarkdown
+                key={`md-${key++}`}
+                remarkPlugins={[remarkGfm, remarkMath]}
+                rehypePlugins={[rehypeKatex]}
+              >
+                {fixMathFormulas(beforeText)}
+              </ReactMarkdown>
+            );
+          }
+        }
+        // SVG itself
+        parts.push(
+          <div
+            key={`svg-${key++}`}
+            className="svg-container"
+            dangerouslySetInnerHTML={{ __html: match[0] }}
+          />
+        );
+        lastIndex = svgRegex.lastIndex;
+      }
+      
+      // Text after last SVG - this is the important part
+      if (lastIndex < text.length) {
+        let afterText = text.slice(lastIndex).trim();
+        
+        // Fix: Remove any stray markdown artifacts at the beginning
+        if (afterText.startsWith('```')) {
+          // Remove the opening ``` and any following whitespace/newlines
+          afterText = afterText.replace(/^```\s*\n?/, '').trim();
+        }
+        
+        if (afterText) {
+          parts.push(
+            <ReactMarkdown
+              key={`md-${key++}`}
+              remarkPlugins={[remarkGfm, remarkMath]}
+              rehypePlugins={[rehypeKatex]}
+            >
+              {fixMathFormulas(afterText)}
+            </ReactMarkdown>
+          );
+        }
+      }
+      return <div className="message-content">{parts}</div>;
+    }
+
+    // No SVG, render as markdown
+    return (
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+      >
+        {fixMathFormulas(text)}
+      </ReactMarkdown>
+    );
+  };
+
   const renderMessage = (message) => {
     return (
       <div
-        key={message.timestamp}
+        key={message.timestamp + Math.random()}
         className={`message ${message.type}-message ${message.isError ? 'error' : ''} ${message.isStreaming ? 'streaming' : ''}`}
       >
         {message.referencedText && (
@@ -198,7 +476,7 @@ const MainLayout = () => {
             {message.referencedText}
           </div>
         )}
-        {message.text && <div>{message.text}</div>}
+        {message.text && renderMessageContent(message.text)}
         {message.isStreaming && (
           <div className="streaming-indicator">
             <span className="dot"></span>
@@ -210,11 +488,55 @@ const MainLayout = () => {
     );
   };
 
+  const handleChatWindowClick = (windowId) => {
+    if (isStreaming) return; // Prevent switching while streaming
+    setSelectedChatWindowId(windowId);
+    setCurrentChatWindow(windowId);
+  };
+
+  // Helper: create new chat window
+  const createNewChatWindow = async (sessionId, token) => {
+    const res = await fetch(`${API_BASE_URL}/chat/windows`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        session_id: sessionId,
+        name: 'New Chat',
+        window_type: 'basic',
+      }),
+    });
+    if (res.status === 401) {
+      setAuthError('Session expired. Please log in again.');
+      return;
+    }
+    if (!res.ok) throw new Error('Failed to create chat window');
+    return await res.json();
+  };
+
+  const handleAddChatWindow = async () => {
+    try {
+      const newWindow = await createNewChatWindow(session_id, token);
+      const newWinObj = {
+        _id: newWindow.chat_window._id || newWindow.id || newWindow.session_id + '-' + Date.now(),
+        ...newWindow,
+      };
+      setChatWindows(prev => [...prev, newWinObj]);
+      setSelectedChatWindowId(newWinObj._id);
+      setCurrentChatWindow(newWinObj._id);
+    } catch (err) {
+      setMessages([{ text: 'Failed to create new chat window.', type: 'assistant', isError: true, timestamp: Date.now() }]);
+    }
+  };
+
   return (
     <div className="main-layout">
       {/* Left Panel - PDF Viewer */}
       <div className="panel pdf-panel">
-        <div className="upload-section">
+        {/* <div className="upload-section">
           <label className="upload-button">
             <input
               type="file"
@@ -224,20 +546,37 @@ const MainLayout = () => {
             />
             Upload Content
           </label>
-        </div>
+        </div> */}
         <div className="pdf-container">
-          <PDFViewer file={selectedFile} onChatClick={handleChatButtonClick} />
+          <PDFViewer file={pdfUrl} onChatClick={handleChatButtonClick} />
         </div>
       </div>
 
       {/* Right Panel - Interactive Section */}
       <div className="panel interactive-panel">
+        {/* Chat Windows Tabs */}
         <div className="panel-header">
-          <div className="tab-group">
-            <button className="tab-button active">Interactive</button>
-            <button className="tab-button">Summary</button>
-            <button className="tab-button">Quiz</button>
-            <button className="tab-button">Concept Map</button>
+          <div className="tab-group" style={{ display: 'flex', overflowX: 'auto', gap: 4 }}>
+            {chatWindows.map((win) => (
+              <button
+                key={win._id}
+                className={`tab-button${selectedChatWindowId === win._id ? ' active' : ''}`}
+                onClick={() => handleChatWindowClick(win._id)}
+                disabled={isStreaming}
+                style={{ flex: '0 0 auto' }}
+              >
+                {win.name || 'Chat'}
+              </button>
+            ))}
+            <button
+              className="tab-button add-tab"
+              onClick={handleAddChatWindow}
+              disabled={isStreaming}
+              aria-label="Add new chat window"
+              style={{ flex: '0 0 auto', marginLeft: 8, fontSize: 20, fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32 }}
+            >
+              +
+            </button>
           </div>
         </div>
         <div className="panel-content">

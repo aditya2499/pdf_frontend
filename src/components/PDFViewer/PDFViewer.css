@@ -2,13 +2,11 @@
   height: 100%;
   width: 100%;
   border-radius: 8px;
-  overflow-y: auto;
+  overflow: hidden;
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
   background-color: #f5f5f5;
-  padding: 20px;
 }
 
 /* Zoom Controls */
@@ -22,8 +20,9 @@
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   z-index: 1000;
-  margin-bottom: 16px;
+  margin: 16px auto 16px auto;
   align-self: center;
+  width: fit-content;
 }
 
 .zoom-button {
@@ -46,22 +45,36 @@
   border-color: #1a73e8;
 }
 
-.zoom-button:active {
-  background-color: #e8f0fe;
+.zoom-level {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 14px;
+  color: #666;
+  min-width: 50px;
+  justify-content: center;
+}
+
+/* PDF Document Container */
+.pdf-scroll-container {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  text-align: center;
+  padding: 20px;
 }
 
 .react-pdf__Document {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
+  display: inline-block;
+  width: max-content;
 }
 
 .react-pdf__Page {
-  max-width: 100%;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  margin-bottom: 20px;
+  margin: 0 auto 20px auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   background-color: white;
+  border-radius: 4px;
+  position: relative !important;
 }
 
 .react-pdf__Page__textContent {
@@ -76,18 +89,85 @@
 }
 
 .react-pdf__Page__textContent span::selection {
-  background-color: rgba(26, 115, 232, 0.2) !important;
+  background-color: rgba(66, 133, 244, 0.3) !important;
+  color: transparent !important;
 }
 
-.loading, .error {
+/* Selection Overlay - Main Container */
+.selection-overlay {
+  position: absolute;
+  animation: overlayFadeIn 0.2s ease-out;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.15));
+}
+
+.selection-actions {
+  background: rgba(40, 40, 40, 0.95);
+  border-radius: 8px;
+  padding: 8px;
   display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100%;
-  font-size: 1.2rem;
-  color: #666;
+  gap: 4px;
+  backdrop-filter: blur(8px);
+  position: relative;
 }
 
+/* Action Buttons */
+.action-btn {
+  background: transparent;
+  border: none;
+  color: white;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.action-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  transform: translateY(-1px);
+}
+
+.action-btn.primary {
+  background: rgba(66, 133, 244, 0.8);
+}
+
+.action-btn.primary:hover {
+  background: rgba(66, 133, 244, 1);
+}
+
+/* Selection Arrow Pointer */
+.selection-indicator {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.selection-arrow {
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid rgba(40, 40, 40, 0.95);
+}
+
+@keyframes overlayFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* PDF Placeholder */
 .pdf-placeholder {
   height: 100%;
   width: 100%;
@@ -104,57 +184,6 @@
   font-size: 1rem;
 }
 
-/* Chat button styles */
-.chat-button {
-  position: absolute;
-  padding: 6px 12px;
-  background-color: #1a73e8;
-  color: white;
-  border: none;
-  border-radius: 16px;
-  cursor: pointer;
-  font-size: 0.875rem;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  transition: all 0.2s ease;
-  z-index: 1000;
-  opacity: 0;
-  animation: fadeIn 0.2s ease forwards;
-  pointer-events: auto;
-  white-space: nowrap;
-  max-width: calc(100% - 40px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.chat-button:hover {
-  background-color: #1557b0;
-  transform: translateY(-2px) translateX(-50%);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px) translateX(-50%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) translateX(-50%);
-  }
-}
-
-.pdf-placeholder {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f5f5f5;
-  color: #666;
-  font-size: 16px;
-  text-align: center;
-  padding: 20px;
-}
-
 .pdf-placeholder.error {
   color: #dc3545;
   background-color: #f8d7da;
@@ -162,30 +191,44 @@
   border-radius: 4px;
 }
 
-.loading {
-  text-align: center;
-  padding: 20px;
+/* Loading and Error States */
+.loading, .error {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+  font-size: 1.1rem;
   color: #666;
 }
 
 .error {
-  text-align: center;
-  padding: 20px;
   color: #dc3545;
 }
 
-/* PDF page container */
-.react-pdf__Page {
-  margin: 10px auto;
-  padding: 20px;
-  background: white;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  border-radius: 4px;
-}
-
-/* Canvas wrapper */
+/* Improve text selection visual feedback */
 .react-pdf__Page__canvas {
   margin: 0 auto;
   max-width: 100%;
   height: auto !important;
-} 
+  display: block !important;
+}
+
+/* Hide scrollbars for cleaner look */
+.pdf-scroll-container::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.pdf-scroll-container::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+.pdf-scroll-container::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+.pdf-scroll-container::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
