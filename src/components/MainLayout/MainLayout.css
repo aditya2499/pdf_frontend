@@ -484,6 +484,7 @@
 }
 
 /* SVG Styling for Chat Messages */
+/*
 .message svg, .svg-container svg {
   max-width: 100%;
   height: auto;
@@ -498,6 +499,7 @@
   background: white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
+*/
 
 /* SVG container for proper display */
 .svg-container {
@@ -509,12 +511,28 @@
 .message svg text, .svg-container svg text {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
 }
-
 /* SVG container for better spacing */
 .message svg:not(:last-child), .svg-container:not(:last-child) {
   margin-bottom: 16px;
 }
-
 .message svg:not(:first-child), .svg-container:not(:first-child) {
   margin-top: 16px;
-} 
+}
+
+
+
+/* Simple square root fix */
+/* .katex .sqrt {
+  opacity: 1 !important;
+  visibility: visible !important;
+} */
+
+/* KaTeX square root visibility fix */
+/* .katex .sqrt, .katex .katex-svg, .katex .svg-root {
+  opacity: 1 !important;
+  visibility: visible !important;
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+} */

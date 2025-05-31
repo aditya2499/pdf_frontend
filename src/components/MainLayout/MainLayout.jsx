@@ -202,6 +202,9 @@ const MainLayout = () => {
             } else if (chunk && chunk.type === 'lesson_plan' && chunk.data) {
               // Handle lesson plan - data is already formatted text
               chunkText = chunk.data;
+            } else if (chunk && chunk.type === 'tying_it_all_together' && chunk.data) {
+              // Handle tying it all together - data is already formatted text
+              chunkText = chunk.data;
             }
             
             accumulatedText += chunkText;

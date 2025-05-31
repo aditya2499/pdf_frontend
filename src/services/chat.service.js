@@ -112,6 +112,14 @@ export const chatService = {
                           });
                           break;
                           
+                      case 'tying_it_all_together':
+                          console.log("tying_it_all_together data: ", data)
+                          onMessage && onMessage({
+                              type: 'tying_it_all_together',
+                              data: data.data
+                          });
+                          break;
+                          
                       case 'done':
                           console.log("done data: ", data)
                           clearTimeout(streamTimeout);
