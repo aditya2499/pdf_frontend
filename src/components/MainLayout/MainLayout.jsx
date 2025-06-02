@@ -11,6 +11,7 @@ import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
 const MainLayout = () => {
@@ -367,6 +368,98 @@ const MainLayout = () => {
     }
   };
 
+  // SVG LaTeX post-processing function
+  const processSVGWithMath = (svgContent) => {
+    try {
+      // Parse the SVG
+      const parser = new DOMParser();
+      const svgDoc = parser.parseFromString(svgContent, 'image/svg+xml');
+      const svgElement = svgDoc.documentElement;
+      
+      // Check for parsing errors
+      const parseError = svgElement.querySelector('parsererror');
+      if (parseError) {
+        console.warn('SVG parsing error in math processing:', parseError.textContent);
+        return svgContent; // Return original if parsing fails
+      }
+      
+      // Find all text elements with LaTeX expressions
+      const textElements = svgElement.querySelectorAll('text');
+      
+      textElements.forEach(textEl => {
+        const content = textEl.textContent;
+        
+        // Check if text contains LaTeX ($ symbols or \sqrt patterns)
+        if (content && (content.includes('$') || content.includes('\\sqrt'))) {
+          try {
+            // Extract LaTeX expression - handle both $...$ and \sqrt{...} patterns
+            let latexExpr = content;
+            
+            // Handle $...$ wrapped expressions
+            const dollarMatch = content.match(/\$([^$]+)\$/);
+            if (dollarMatch) {
+              latexExpr = dollarMatch[1];
+            }
+            // Handle raw LaTeX expressions like \sqrt{...}
+            else if (content.includes('\\')) {
+              latexExpr = content;
+            }
+            
+            // Create foreignObject to embed KaTeX HTML
+            const foreignObject = svgDoc.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+            
+            // Copy position and styling from original text
+            const x = textEl.getAttribute('x') || '0';
+            const y = textEl.getAttribute('y') || '0';
+            const fontSize = textEl.getAttribute('font-size') || '14';
+            
+            // Set foreignObject attributes with some padding for math symbols
+            foreignObject.setAttribute('x', x);
+            foreignObject.setAttribute('y', parseFloat(y) - parseFloat(fontSize) * 0.8); // Adjust for text baseline
+            foreignObject.setAttribute('width', '200'); // Generous width for math
+            foreignObject.setAttribute('height', parseFloat(fontSize) * 2); // Height based on font size
+            
+            // Create HTML div with KaTeX
+            const div = svgDoc.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+            div.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+            div.style.cssText = `
+              font-size: ${fontSize}px; 
+              text-align: left; 
+              display: flex; 
+              align-items: center;
+              color: ${textEl.getAttribute('fill') || '#000'};
+              font-family: inherit;
+            `;
+            
+            // Render with KaTeX
+            const katexHTML = katex.renderToString(latexExpr, {
+              throwOnError: false,
+              displayMode: false,
+              output: 'html'
+            });
+            
+            div.innerHTML = katexHTML;
+            foreignObject.appendChild(div);
+            
+            // Replace the text element with foreignObject
+            textEl.parentNode.replaceChild(foreignObject, textEl);
+            
+          } catch (katexError) {
+            console.warn('KaTeX rendering error:', katexError, 'for expression:', content);
+            // Keep original text if KaTeX fails
+          }
+        }
+      });
+      
+      // Return processed SVG
+      return new XMLSerializer().serializeToString(svgElement);
+      
+    } catch (error) {
+      console.error('SVG math processing error:', error);
+      return svgContent; // Return original content if processing fails
+    }
+  };
+
   // Check browser SVG rendering capability
   useEffect(() => {
     // Test if browser supports our SVG rendering approach
@@ -423,13 +516,25 @@ const MainLayout = () => {
           }
         }
         // SVG itself
-        parts.push(
-          <div
-            key={`svg-${key++}`}
-            className="svg-container"
-            dangerouslySetInnerHTML={{ __html: match[0] }}
-          />
-        );
+        const sanitizedSVG = sanitizeSVG(match[0]);
+        if (sanitizedSVG) {
+          // Process LaTeX expressions in the SVG
+          const processedSVG = processSVGWithMath(sanitizedSVG);
+          parts.push(
+            <div
+              key={`svg-${key++}`}
+              className="svg-container"
+              dangerouslySetInnerHTML={{ __html: processedSVG }}
+            />
+          );
+        } else {
+          // Fallback if SVG processing fails
+          parts.push(
+            <div key={`svg-error-${key++}`} className="svg-error">
+              [SVG could not be rendered]
+            </div>
+          );
+        }
         lastIndex = svgRegex.lastIndex;
       }
       
